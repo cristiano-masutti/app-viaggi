@@ -11,6 +11,7 @@ import type {
   DayId,
   InsuranceInfo,
   Memory,
+  MemoryComment,
   NewMemoryDraft,
   NewTripDraft,
   ReactionKey,
@@ -43,6 +44,8 @@ type Action =
   | { type: 'updateNote'; tripId: string; memoryId: string; text: string }
   | { type: 'deleteMemory'; tripId: string; memoryId: string }
   | { type: 'toggleReaction'; tripId: string; memoryId: string; reaction: ReactionKey }
+  | { type: 'addComment'; tripId: string; memoryId: string; comment: MemoryComment }
+  | { type: 'deleteComment'; tripId: string; memoryId: string; commentId: string }
   | { type: 'setStay'; tripId: string; dayId: DayId; stay: Stay | null }
   | { type: 'upsertActivity'; tripId: string; dayId: DayId; activity: Activity }
   | { type: 'deleteActivity'; tripId: string; dayId: DayId; activityId: string }
@@ -119,7 +122,7 @@ function reducer(state: AppState, action: Action): AppState {
         trips: mapTrip(state.trips, action.tripId, (trip) => ({
           ...trip,
           memories: trip.memories.map((memory) => {
-            if (memory.id !== action.memoryId || memory.kind === 'note') return memory;
+            if (memory.id !== action.memoryId) return memory;
 
             const reactions = { ...memory.reactions };
             const previous = memory.myReaction;
@@ -132,6 +135,35 @@ function reducer(state: AppState, action: Action): AppState {
 
             return { ...memory, reactions, myReaction: removing ? null : action.reaction };
           }),
+        })),
+      };
+
+    case 'addComment':
+      return {
+        ...state,
+        trips: mapTrip(state.trips, action.tripId, (trip) => ({
+          ...trip,
+          memories: trip.memories.map((memory) =>
+            memory.id === action.memoryId
+              ? { ...memory, comments: [...(memory.comments ?? []), action.comment] }
+              : memory,
+          ),
+        })),
+      };
+
+    case 'deleteComment':
+      return {
+        ...state,
+        trips: mapTrip(state.trips, action.tripId, (trip) => ({
+          ...trip,
+          memories: trip.memories.map((memory) =>
+            memory.id === action.memoryId
+              ? {
+                  ...memory,
+                  comments: (memory.comments ?? []).filter((comment) => comment.id !== action.commentId),
+                }
+              : memory,
+          ),
         })),
       };
 
@@ -241,6 +273,10 @@ interface AppActions {
   updateNote: (tripId: string, memoryId: string, text: string) => void;
   deleteMemory: (tripId: string, memoryId: string) => void;
   toggleReaction: (tripId: string, memoryId: string, reaction: ReactionKey) => void;
+  /** Commento dell'utente corrente sotto un ricordo (foto, video o nota). */
+  addComment: (tripId: string, memoryId: string, text: string) => void;
+  /** Solo i propri commenti: il controllo sull'autore sta nella UI. */
+  deleteComment: (tripId: string, memoryId: string, commentId: string) => void;
   setStay: (tripId: string, dayId: DayId, stay: Stay | null) => void;
   upsertActivity: (tripId: string, dayId: DayId, activity: Activity) => void;
   deleteActivity: (tripId: string, dayId: DayId, activityId: string) => void;
@@ -267,6 +303,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       handle: draft.coordinatorPhone || '—',
       role: 'coordinator',
       confirmed: true,
+      phone: draft.coordinatorPhone || undefined,
     };
 
     const crew: CrewMember[] = [
@@ -333,6 +370,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       authorId: ME.id,
       time: nowLabel(),
       visibility: draft.visibility,
+      reactions: {},
+      myReaction: null,
     };
 
     const memory: Memory =
@@ -351,8 +390,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             blurhash: blurhash.ink,
             caption: draft.text || undefined,
             aspectRatio: 1,
-            reactions: {},
-            myReaction: null,
           };
 
     dispatch({ type: 'addMemory', tripId, memory });
@@ -368,6 +405,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteMemory: (tripId, memoryId) => dispatch({ type: 'deleteMemory', tripId, memoryId }),
       toggleReaction: (tripId, memoryId, reaction) =>
         dispatch({ type: 'toggleReaction', tripId, memoryId, reaction }),
+      addComment: (tripId, memoryId, text) =>
+        dispatch({
+          type: 'addComment',
+          tripId,
+          memoryId,
+          comment: { id: createId('cmt'), authorId: ME.id, text, time: nowLabel() },
+        }),
+      deleteComment: (tripId, memoryId, commentId) =>
+        dispatch({ type: 'deleteComment', tripId, memoryId, commentId }),
       setStay: (tripId, dayId, stay) => dispatch({ type: 'setStay', tripId, dayId, stay }),
       upsertActivity: (tripId, dayId, activity) =>
         dispatch({ type: 'upsertActivity', tripId, dayId, activity }),

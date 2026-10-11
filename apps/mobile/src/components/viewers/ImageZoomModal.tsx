@@ -4,6 +4,7 @@ import { Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { haptics } from '@/lib/haptics';
+import { SCREEN_TOP_GAP } from '@/theme/layout';
 
 import { ZoomableImage } from './ZoomableImage';
 
@@ -28,7 +29,7 @@ export function ImageZoomModal({ uri, title, subtitle, onClose }: Props) {
     <Modal visible={!!uri} animationType="slide" onRequestClose={onClose} statusBarTranslucent>
       <View className="flex-1 bg-black">
         <SafeAreaView className="flex-1" edges={['bottom']}>
-          <View className="flex-row items-center gap-3 px-[18px] pb-3" style={{ paddingTop: insets.top + 10 }}>
+          <View className="flex-row items-center gap-3 px-[18px] pb-3" style={{ paddingTop: insets.top + SCREEN_TOP_GAP }}>
             <Pressable
               onPress={() => {
                 haptics.tap();

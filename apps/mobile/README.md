@@ -170,6 +170,7 @@ src/
 │   ├── trips/TripCards.tsx  Hero (in corso) e Standard (futuri = passati)
 │   ├── memories/            griglia, diario, tile, reazioni, modale ricordo
 │   ├── organize/            tab Organizza + configurazione delle modali
+│   ├── crew/                tab Crew: compagni di viaggio, bio e contatti
 │   ├── sheets/EditSheet.tsx unica modale di editing rapido dell'app
 │   └── viewers/             documenti, QR, foto zoomabili
 └── screens/                 le sei schermate
@@ -198,6 +199,10 @@ stato della UI:
 | Perù & Machu Picchu 🇵🇪 | futuro, −64 giorni | Viaggio appena pianificato: tab Organizza tutta tratteggiata |
 | Marocco Express 🇲🇦 | concluso | Archivio con ricordi e note |
 | Portogallo Surf 🇵🇹 | concluso | Archivio leggero |
+
+Nei viaggi futuri la tab Memorie resta chiusa fino a 2 giorni prima della
+partenza (`MEMORIES_UNLOCK_DAYS` in `src/lib/trip.ts`): al suo posto c'è un
+messaggio che introduce il viaggio e porta a Organizza e Crew.
 
 Il login accetta qualunque credenziale. In sviluppo (`__DEV__`) il nome utente
 può anche restare vuoto. Lo "Sblocco Rapido" compare solo quando

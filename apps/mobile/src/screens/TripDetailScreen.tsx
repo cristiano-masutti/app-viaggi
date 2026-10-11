@@ -1,8 +1,12 @@
 import { ArrowLeft } from 'lucide-react-native';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
+import Animated, { FadeInLeft, FadeInRight, LayoutAnimationConfig } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CrewTab } from '@/components/crew/CrewTab';
+import { CommentsModal, lastCommentPreview } from '@/components/memories/CommentsModal';
+import { MemoriesIntro } from '@/components/memories/MemoriesIntro';
 import { MemoriesTab } from '@/components/memories/MemoriesTab';
 import { NewMemoryModal } from '@/components/memories/NewMemoryModal';
 import { buildEditConfig, newEntityId, type EditTarget } from '@/components/organize/editConfig';
@@ -13,26 +17,29 @@ import { SegmentedSwitcher } from '@/components/ui/SegmentedSwitcher';
 import { useToast } from '@/components/ui/Toast';
 import { DocumentViewerModal } from '@/components/viewers/DocumentViewerModal';
 import { PhotoViewerModal } from '@/components/viewers/PhotoViewerModal';
-import { defaultDayId, photoMemories, tripBadge } from '@/lib/trip';
+import { defaultDayId, memoriesLocked, photoMemories, tripBadge } from '@/lib/trip';
 import { useHeaderScroll } from '@/lib/useHeaderScroll';
 import type { RootStackScreenProps } from '@/navigation/types';
 import { useAppActions, useProfile, useTrip } from '@/store/AppStore';
 import { palette } from '@/theme/palette';
-import type { DocumentRef, NewMemoryDraft, NoteMemory, ReactionKey } from '@/types';
+import type { CrewMember, DocumentRef, NewMemoryDraft, NoteMemory, ReactionKey } from '@/types';
 
-type TabKey = 'memories' | 'organize';
+type TabKey = 'memories' | 'organize' | 'crew';
 
 const TABS = [
   { key: 'memories' as const, label: '🌟 Memorie' },
   { key: 'organize' as const, label: '📋 Organizza' },
+  { key: 'crew' as const, label: '👥 Crew' },
 ];
+
+const TAB_ORDER: TabKey[] = TABS.map((item) => item.key);
 
 /**
  * Schermata interna del viaggio.
  *
- * Struttura identica per un viaggio in corso e per uno futuro: due sole
- * macro-tab, Memorie e Organizza. Il viaggio non cambia forma a seconda di dove
- * si trova nel tempo — cambia solo quanto è pieno.
+ * Struttura identica per un viaggio in corso e per uno futuro: tre macro-tab,
+ * Memorie, Organizza e Crew (con chi si viaggia). Il viaggio non cambia forma a
+ * seconda di dove si trova nel tempo — cambia solo quanto è pieno.
  */
 export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'TripDetail'>) {
   const trip = useTrip(route.params.tripId);
@@ -42,12 +49,32 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
   const insets = useSafeAreaInsets();
 
   const [tab, setTab] = useState<TabKey>('memories');
+  // +1 = tab più a destra, -1 = più a sinistra: il contenuto entra dal lato giusto.
+  const [tabDirection, setTabDirection] = useState<1 | -1>(1);
+  const changeTab = useCallback(
+    (next: TabKey) => {
+      setTabDirection(TAB_ORDER.indexOf(next) > TAB_ORDER.indexOf(tab) ? 1 : -1);
+      setTab(next);
+    },
+    [tab],
+  );
   const [headerHeight, setHeaderHeight] = useState(150);
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const [viewerDoc, setViewerDoc] = useState<DocumentRef | null>(null);
   const [viewerPhotoId, setViewerPhotoId] = useState<string | null>(null);
   const [editingNote, setEditingNote] = useState<NoteMemory | null>(null);
   const [newMemoryOpen, setNewMemoryOpen] = useState(false);
+  const [commentsMemoryId, setCommentsMemoryId] = useState<string | null>(null);
+
+  /** Il ricordo dei commenti aperti, riletto dallo store: i nuovi commenti compaiono subito. */
+  const commentsMemory = useMemo(
+    () => trip?.memories.find((memory) => memory.id === commentsMemoryId) ?? null,
+    [commentsMemoryId, trip?.memories],
+  );
+  const crewById = useMemo(
+    () => new Map<string, CrewMember>((trip?.crew ?? []).map((member) => [member.id, member])),
+    [trip?.crew],
+  );
 
   // Un solo handler condiviso: in ogni momento è montata una sola tab scrollabile.
   const activeScroll = useHeaderScroll();
@@ -217,6 +244,20 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
   }
 
   const bottomPadding = insets.bottom + 28;
+
+  const commentsModal = (
+    <CommentsModal
+      visible={!!commentsMemory}
+      memory={commentsMemory}
+      onToggleReaction={(reaction) => commentsMemory && react(commentsMemory.id, reaction)}
+      comments={commentsMemory?.comments ?? []}
+      crewById={crewById}
+      currentUserId={profile.id}
+      onAdd={(text) => commentsMemory && actions.addComment(trip.id, commentsMemory.id, text)}
+      onDelete={(commentId) => commentsMemory && actions.deleteComment(trip.id, commentsMemory.id, commentId)}
+      onClose={() => setCommentsMemoryId(null)}
+    />
+  );
   const dayLabelOfViewer = viewerPhoto
     ? `Giorno ${trip.days.find((day) => day.id === viewerPhoto.dayId)?.index ?? 1}`
     : undefined;
@@ -230,42 +271,69 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
         pinned
         onHeight={setHeaderHeight}
         left={
-          <Pressable
-            onPress={() => navigation.goBack()}
-            accessibilityLabel="Torna ai miei viaggi"
-          >
+          <Pressable onPress={() => navigation.goBack()} accessibilityLabel="Torna ai miei viaggi">
             <HeaderIconButton>
               <ArrowLeft size={19} color={palette.text} strokeWidth={2.2} />
             </HeaderIconButton>
           </Pressable>
         }
       >
-        <SegmentedSwitcher options={TABS} value={tab} onChange={setTab} />
+        <SegmentedSwitcher options={TABS} value={tab} onChange={changeTab} />
       </ScreenHeader>
 
-      {tab === 'memories' ? (
-        <MemoriesTab
-          trip={trip}
-          currentUserId={profile.id}
-          topPadding={headerHeight}
-          bottomPadding={bottomPadding}
-          scrollComponent={activeScroll.scrollComponent}
-          onNewMemory={() => setNewMemoryOpen(true)}
-          onOpenPhoto={(memory) => setViewerPhotoId(memory.id)}
-          onReact={react}
-          onEditNote={setEditingNote}
-          onDeleteNote={deleteMemory}
-        />
-      ) : (
-        <OrganizeTab
-          trip={trip}
-          topPadding={headerHeight}
-          bottomPadding={bottomPadding}
-          scrollRef={activeScroll.scrollRef}
-          onEdit={setEditing}
-          onOpenDoc={setViewerDoc}
-        />
-      )}
+      {/* Al cambio tab il contenuto entra in dissolvenza dal lato della tab scelta,
+          nella stessa direzione della pillola. Al primo montaggio niente ingresso:
+          la schermata sta già entrando con la sua transizione. */}
+      <LayoutAnimationConfig skipEntering>
+        <Animated.View
+          key={tab}
+          entering={(tabDirection === 1 ? FadeInRight : FadeInLeft).duration(220)}
+          className="flex-1"
+        >
+          {tab === 'memories' && memoriesLocked(trip) ? (
+            <MemoriesIntro
+              trip={trip}
+              topPadding={headerHeight}
+              bottomPadding={bottomPadding}
+              scrollRef={activeScroll.scrollRef}
+              onOpenOrganize={() => changeTab('organize')}
+              onOpenCrew={() => changeTab('crew')}
+            />
+          ) : tab === 'memories' ? (
+            <MemoriesTab
+              trip={trip}
+              currentUserId={profile.id}
+              topPadding={headerHeight}
+              bottomPadding={bottomPadding}
+              scrollComponent={activeScroll.scrollComponent}
+              onNewMemory={() => setNewMemoryOpen(true)}
+              onOpenPhoto={(memory) => setViewerPhotoId(memory.id)}
+              onReact={react}
+              onEditNote={setEditingNote}
+              onDeleteNote={deleteMemory}
+              onOpenComments={setCommentsMemoryId}
+            />
+          ) : tab === 'organize' ? (
+            <OrganizeTab
+              trip={trip}
+              topPadding={headerHeight}
+              bottomPadding={bottomPadding}
+              scrollRef={activeScroll.scrollRef}
+              onEdit={setEditing}
+              onOpenDoc={setViewerDoc}
+            />
+          ) : (
+            <CrewTab
+              trip={trip}
+              currentUserId={profile.id}
+              currentUserBio={profile.bio}
+              topPadding={headerHeight}
+              bottomPadding={bottomPadding}
+              scrollRef={activeScroll.scrollRef}
+            />
+          )}
+        </Animated.View>
+      </LayoutAnimationConfig>
 
       <NewMemoryModal
         visible={newMemoryOpen}
@@ -326,6 +394,9 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
 
       <DocumentViewerModal doc={viewerDoc} onClose={() => setViewerDoc(null)} />
 
+      {/* Commenti delle note: a livello di schermata, nessun altro Modal è aperto. */}
+      {viewerPhoto ? null : commentsModal}
+
       <PhotoViewerModal
         memory={viewerPhoto}
         author={trip.crew.find((member) => member.id === viewerPhoto?.authorId)}
@@ -333,8 +404,16 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
         canDelete={viewerPhoto?.authorId === profile.id}
         onToggleReaction={(reaction) => viewerPhoto && react(viewerPhoto.id, reaction)}
         onDelete={() => viewerPhoto && deleteMemory(viewerPhoto.id)}
-        onClose={() => setViewerPhotoId(null)}
-      />
+        onOpenComments={() => viewerPhoto && setCommentsMemoryId(viewerPhoto.id)}
+        commentsPreview={lastCommentPreview(viewerPhoto?.comments, crewById, profile.id)}
+        onClose={() => {
+          setCommentsMemoryId(null);
+          setViewerPhotoId(null);
+        }}
+      >
+        {/* Commenti delle foto: dentro il visore, che è già un Modal aperto. */}
+        {viewerPhoto ? commentsModal : null}
+      </PhotoViewerModal>
     </View>
   );
 }

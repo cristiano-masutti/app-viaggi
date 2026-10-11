@@ -50,19 +50,56 @@ const member = (
   ...extra,
 });
 
-export const ME = member('u-marco', 'Marco R.', '@marcorossi', 68);
+// La bio di "Marco" nella tab Crew arriva dal profilo, così resta sempre aggiornata.
+export const ME = member('u-marco', 'Marco R.', '@marcorossi', 68, { phone: '+39 333 482 1190' });
 
-const SOFIA = member('u-sofia', 'Sofia M.', '@sofiam', 45, { role: 'coordinator' });
-const LUCA = member('u-luca', 'Luca T.', '@lucatrek', 33);
-const NICO = member('u-nico', 'Nico P.', '@nicop', 52);
-const AISHA = member('u-aisha', 'Aisha B.', 'aisha.b@gmail.com', 47);
-const TEA = member('u-tea', 'Tea F.', '@teaf', 31);
-const ELENA = member('u-elena', 'Elena V.', '@elenav', 26);
-const ROCCO = member('u-rocco', 'Rocco D.', '@roccod', 12);
-const MARTA = member('u-marta', 'Marta L.', '@martal', 41, { role: 'coordinator' });
-const DIEGO = member('u-diego', 'Diego S.', '@diegos', 15, { role: 'coordinator' });
-const CHIARA = member('u-chiara', 'Chiara N.', '@chiaran', 32);
-const DARIO = member('u-dario', 'Dario B.', '@dariob', 56);
+const SOFIA = member('u-sofia', 'Sofia M.', '@sofiam', 45, {
+  role: 'coordinator',
+  phone: '+39 347 210 5588',
+  bio: 'Coordinatrice da sei anni, ex guida alpina. Sveglia presto, piani B sempre pronti e una playlist per ogni tratta in van.',
+});
+const LUCA = member('u-luca', 'Luca T.', '@lucatrek', 33, {
+  phone: '+39 340 771 2043',
+  bio: "Trekking, droni e caffè lungo. Se c'è un sentiero più ripido, lo propongo io.",
+});
+const NICO = member('u-nico', 'Nico P.', '@nicop', 52, {
+  phone: '+39 328 905 6612',
+  bio: 'Cuoco di professione: in ogni viaggio cerco il mercato locale e il piatto che nessuno ordina.',
+});
+const AISHA = member('u-aisha', 'Aisha B.', 'aisha.b@gmail.com', 47, {
+  phone: '+39 345 118 9034',
+  bio: "Fotografa freelance. Mi trovate dove la luce è migliore, di solito all'alba.",
+});
+const TEA = member('u-tea', 'Tea F.', '@teaf', 31, {
+  phone: '+39 339 640 2217',
+  bio: 'Prima volta in un viaggio di gruppo! Amo i musei strani e le cartoline scritte a mano.',
+});
+const ELENA = member('u-elena', 'Elena V.', '@elenav', 26, {
+  phone: '+39 334 287 5501',
+  bio: "Infermiera, quindi sì: il kit di primo soccorso ce l'ho io. Nuoto ovunque ci sia acqua.",
+});
+const ROCCO = member('u-rocco', 'Rocco D.', '@roccod', 12, {
+  phone: '+39 366 903 4478',
+  bio: 'Chitarra in spalla e pochi programmi. Bravo a trovare il bar giusto alle 23.',
+});
+const MARTA = member('u-marta', 'Marta L.', '@martal', 41, {
+  role: 'coordinator',
+  phone: '+39 349 556 1023',
+  bio: 'Coordinatrice e appassionata di deserti. Tè alla menta e racconti attorno al fuoco.',
+});
+const DIEGO = member('u-diego', 'Diego S.', '@diegos', 15, {
+  role: 'coordinator',
+  phone: '+39 342 670 8812',
+  bio: 'Coordinatore e surfista. Le giornate si decidono guardando le onde la mattina.',
+});
+const CHIARA = member('u-chiara', 'Chiara N.', '@chiaran', 32, {
+  phone: '+39 331 448 9920',
+  bio: 'Architetta: mi fermo davanti a ogni porta e ogni azulejo. Sempre con il quaderno degli schizzi.',
+});
+const DARIO = member('u-dario', 'Dario B.', '@dariob', 56, {
+  phone: '+39 320 117 6635',
+  bio: "Runner. Corsa all'alba nelle città che visitiamo, chi vuole è il benvenuto.",
+});
 
 /* ── Emergenze ───────────────────────────────────────────────────────── */
 
@@ -223,6 +260,16 @@ const islandaDays: TripDay[] = emptyDays(ISLANDA_START, 10).map((day) => {
 const islandaMemories: Memory[] = [
   {
     id: 'isl-m1',
+    comments: [
+      {
+        id: 'isl-c1',
+        authorId: LUCA.id,
+        text: 'Il rumore del ghiaccio non me lo scordo più 🧊',
+        time: '10:31',
+      },
+      { id: 'isl-c2', authorId: ME.id, text: 'Foto pazzesca, la voglio come sfondo!', time: '11:02' },
+      { id: 'isl-c3', authorId: AISHA.id, text: 'La luce era perfetta, brava Sofia 📸', time: '12:15' },
+    ],
     kind: 'photo',
     dayId: 'G3',
     authorId: SOFIA.id,
@@ -237,6 +284,14 @@ const islandaMemories: Memory[] = [
   },
   {
     id: 'isl-m2',
+    comments: [
+      {
+        id: 'isl-c4',
+        authorId: SOFIA.id,
+        text: 'Le onde più alte del viaggio, per fortuna eravamo lontani!',
+        time: '19:05',
+      },
+    ],
     kind: 'video',
     dayId: 'G3',
     authorId: ME.id,
@@ -332,7 +387,10 @@ const islandaMemories: Memory[] = [
   },
   {
     id: 'isl-n1',
+    comments: [{ id: 'isl-c5', authorId: NICO.id, text: 'Ahah confermo tutto, ero lì 😂', time: '22:40' }],
     kind: 'note',
+    reactions: { '😂': 4 },
+    myReaction: null,
     dayId: 'G3',
     authorId: SOFIA.id,
     time: '16:42',
@@ -343,6 +401,8 @@ const islandaMemories: Memory[] = [
   {
     id: 'isl-n2',
     kind: 'note',
+    reactions: { '❤️': 2 },
+    myReaction: null,
     dayId: 'G3',
     authorId: LUCA.id,
     time: '13:05',
@@ -353,6 +413,8 @@ const islandaMemories: Memory[] = [
   {
     id: 'isl-n3',
     kind: 'note',
+    reactions: { '🔥': 3 },
+    myReaction: null,
     dayId: 'G3',
     authorId: ME.id,
     time: '15:20',
@@ -363,6 +425,8 @@ const islandaMemories: Memory[] = [
   {
     id: 'isl-n4',
     kind: 'note',
+    reactions: { '😂': 2, '❤️': 1 },
+    myReaction: null,
     dayId: 'G2',
     authorId: ME.id,
     time: '20:10',
@@ -373,6 +437,8 @@ const islandaMemories: Memory[] = [
   {
     id: 'isl-n5',
     kind: 'note',
+    reactions: {},
+    myReaction: null,
     dayId: 'G1',
     authorId: NICO.id,
     time: '11:30',
@@ -628,6 +694,8 @@ const MAROCCO: Trip = {
     {
       id: 'mar-n1',
       kind: 'note',
+      reactions: { '❤️': 3 },
+      myReaction: null,
       dayId: 'G1',
       authorId: DARIO.id,
       time: '22:15',

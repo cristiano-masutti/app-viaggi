@@ -25,6 +25,10 @@ export function MainTabs() {
       screenOptions={{
         headerShown: false,
         sceneStyle: { backgroundColor: 'transparent' },
+        // Leggero spostamento + dissolvenza nativi tra Viaggi e Profilo.
+        animation: 'shift',
+        // Profilo montato subito: il primo passaggio non deve costruirlo durante l'animazione.
+        lazy: false,
       }}
     >
       <Tab.Screen name="MyTrips" component={MyTripsScreen} options={{ title: 'I Miei Viaggi' }} />

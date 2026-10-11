@@ -1,4 +1,4 @@
-import { dateRange, daysUntil, monthYear } from '@/lib/date';
+import { MONTHS_IT, dateRange, daysUntil, fromISO, monthYear } from '@/lib/date';
 import type { Memory, Trip, TripStatus } from '@/types';
 
 /** Etichetta della pillola in alto alla card, diversa per ogni segmento. */
@@ -45,6 +45,24 @@ export const TRIP_TAB_LABELS: Record<TripStatus, string> = {
   upcoming: 'Futuri',
   past: 'Passati',
 };
+
+/** Giorni prima della partenza in cui si aprono i ricordi di un viaggio futuro. */
+export const MEMORIES_UNLOCK_DAYS = 2;
+
+/**
+ * Ricordi chiusi: viaggio futuro e partenza oltre `MEMORIES_UNLOCK_DAYS`.
+ * Prima di allora non c'è niente da raccontare, quindi la tab introduce il viaggio.
+ */
+export function memoriesLocked(trip: Trip): boolean {
+  return trip.status === 'upcoming' && daysUntil(trip.startDate) > MEMORIES_UNLOCK_DAYS;
+}
+
+/** '10 ottobre': il giorno in cui si aprono i ricordi. */
+export function memoriesUnlockLabel(trip: Trip): string {
+  const date = fromISO(trip.startDate);
+  date.setDate(date.getDate() - MEMORIES_UNLOCK_DAYS);
+  return `${date.getDate()} ${MONTHS_IT[date.getMonth()].toLowerCase()}`;
+}
 
 /** Link di invito della crew, come appare nella schermata di successo. */
 export const inviteLink = (trip: Trip) => `vibemakers.travel/join/${trip.inviteCode}`;

@@ -58,7 +58,13 @@ export function TripOfflineStrip({ trip }: { trip: Trip }) {
     progress.value = withSpring(ratio, slideSpring);
   }, [progress, ratio]);
 
-  const bar = useAnimatedStyle(() => ({ width: `${Math.max(0, Math.min(1, progress.value)) * 100}%` }));
+  // Tutto nello stile animato: NativeWind scarta le classi se c'è anche quello animato.
+  const bar = useAnimatedStyle(() => ({
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: palette.accent,
+    width: `${Math.max(0, Math.min(1, progress.value)) * 100}%`,
+  }));
 
   if (status.total === 0) return null;
 
@@ -113,7 +119,7 @@ export function TripOfflineStrip({ trip }: { trip: Trip }) {
       {/* La barra resta finché non sono tutti giù: sparisce quando non serve più. */}
       {!complete && !failed ? (
         <View className="h-1 overflow-hidden rounded-full bg-ink-700">
-          <Animated.View className="h-full rounded-full bg-tangerine" style={bar} />
+          <Animated.View style={bar} />
         </View>
       ) : null}
     </View>

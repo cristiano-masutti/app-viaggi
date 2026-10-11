@@ -3,6 +3,7 @@ import { Camera, Fingerprint, IdCard, LogOut, Pencil, Stethoscope } from 'lucide
 import React, { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GhostButton } from '@/components/ui/Buttons';
 import { Card, SectionLabel } from '@/components/ui/Card';
@@ -16,6 +17,7 @@ import { TAB_BAR_SPACE } from '@/navigation/FloatingTabBar';
 import type { MainTabScreenProps } from '@/navigation/types';
 import { useAppActions, useProfile } from '@/store/AppStore';
 import { PROFILE_PASSPORT_DOC_ID, useOfflineDocument } from '@/store/OfflineLibrary';
+import { SCREEN_TOP_GAP } from '@/theme/layout';
 import { palette } from '@/theme/palette';
 
 /**
@@ -27,6 +29,7 @@ import { palette } from '@/theme/palette';
  * serve davvero al coordinatore e ai controlli.
  */
 export function ProfileScreen(_props: MainTabScreenProps<'Profile'>) {
+  const insets = useSafeAreaInsets();
   const profile = useProfile();
   const { patchProfile, signOut } = useAppActions();
   const toast = useToast();
@@ -62,8 +65,8 @@ export function ProfileScreen(_props: MainTabScreenProps<'Profile'>) {
   return (
     <View className="flex-1 bg-ink-950">
       <ScrollView
-        contentContainerStyle={{ paddingBottom: TAB_BAR_SPACE + 16 }}
-        contentContainerClassName="gap-[22px] px-[18px] pt-16"
+        contentContainerStyle={{ paddingTop: insets.top + SCREEN_TOP_GAP, paddingBottom: TAB_BAR_SPACE + 16 }}
+        contentContainerClassName="gap-[22px] px-[18px]"
         showsVerticalScrollIndicator={false}
       >
         {/* Identità */}

@@ -77,6 +77,12 @@ export function PhotoTile({ memory, author, onPress, onQuickReact }: Props) {
           </Text>
         </View>
 
+        {memory.comments?.length ? (
+          <View className="flex-row items-center gap-1 rounded-chip border border-white/15 bg-ink-950/60 px-2 py-1">
+            <Text className="text-[11px]">💬</Text>
+            <Text className="text-[10.5px] font-extrabold text-white">{memory.comments.length}</Text>
+          </View>
+        ) : null}
         {totalReactions > 0 ? (
           <View
             className={`flex-row items-center gap-1 rounded-chip border px-2 py-1 ${

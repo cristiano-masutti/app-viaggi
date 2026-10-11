@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import Animated, {
   interpolateColor,
@@ -29,9 +29,22 @@ interface Props<T extends string> {
   /** `accent` riempie l'indicatore di arancione, `light` di bianco caldo. */
   tone?: 'accent' | 'light';
   className?: string;
+  /**
+   * Posizione della pillola tenuta dal genitore. Serve quando lo switcher viene
+   * smontato al cambio di valore (es. dentro l'header di una lista che cambia
+   * `key`): il valore sopravvive e la pillola continua a scivolare.
+   */
+  progress?: SharedValue<number>;
 }
 
 const INSET = 5;
+
+/**
+ * Larghezza misurata, legata al `progress` esterno: se lo switcher viene
+ * ricreato a metà animazione, parte già misurato e la pillola non sparisce
+ * nemmeno per un frame.
+ */
+const measuredWidths = new WeakMap<object, number>();
 
 /**
  * Switcher segmentato.
@@ -46,18 +59,35 @@ export function SegmentedSwitcher<T extends string>({
   onChange,
   tone = 'accent',
   className,
+  progress: externalProgress,
 }: Props<T>) {
-  const [width, setWidth] = useState(0);
+  const [width, setWidth] = useState(() =>
+    externalProgress ? (measuredWidths.get(externalProgress) ?? 0) : 0,
+  );
   const segmentCount = Math.max(1, options.length);
   const activeIndex = Math.max(
     0,
     options.findIndex((option) => option.key === value),
   );
-  const progress = useSharedValue(activeIndex);
+  const ownProgress = useSharedValue(activeIndex);
+  const progress = externalProgress ?? ownProgress;
+  const target = useRef(activeIndex);
 
+  // Lanciata dal tocco, la molla parte subito sul thread UI, senza aspettare
+  // il render (a volte pesante) che il cambio di valore provoca.
+  const slideTo = useCallback(
+    (index: number) => {
+      if (target.current === index) return;
+      target.current = index;
+      progress.value = withSpring(index, slideSpring);
+    },
+    [progress],
+  );
+
+  // Copre i cambi di valore che non passano dal tocco.
   useEffect(() => {
-    progress.value = withSpring(activeIndex, slideSpring);
-  }, [activeIndex, progress]);
+    slideTo(activeIndex);
+  }, [activeIndex, slideTo]);
 
   const segmentWidth = width > 0 ? (width - INSET * 2) / segmentCount : 0;
 
@@ -71,15 +101,31 @@ export function SegmentedSwitcher<T extends string>({
 
   return (
     <View
-      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      onLayout={(event) => {
+        const measured = event.nativeEvent.layout.width;
+        if (externalProgress) measuredWidths.set(externalProgress, measured);
+        setWidth(measured);
+      }}
       className={`flex-row rounded-control border border-ink-700 bg-ink-900 p-[5px] ${className ?? ''}`}
     >
       {segmentWidth > 0 ? (
-        <Animated.View
+        // Posizione e colore su View normali, sull'Animated.View solo larghezza e
+        // transform: NativeWind scarta lo stile statico se misto a quello animato.
+        <View
           pointerEvents="none"
-          className="absolute rounded-[14px]"
-          style={[{ left: INSET, top: INSET, bottom: INSET, backgroundColor: indicatorColor }, indicator]}
-        />
+          style={{
+            position: 'absolute',
+            left: INSET,
+            right: INSET,
+            top: INSET,
+            bottom: INSET,
+            flexDirection: 'row',
+          }}
+        >
+          <Animated.View style={indicator}>
+            <View style={{ flex: 1, borderRadius: 14, backgroundColor: indicatorColor }} />
+          </Animated.View>
+        </View>
       ) : null}
 
       {options.map((option, index) => (
@@ -90,10 +136,21 @@ export function SegmentedSwitcher<T extends string>({
           accessibilityState={{ selected: option.key === value }}
           onPress={() => {
             haptics.select();
-            if (option.key !== value) onChange(option.key);
+            if (option.key === value) return;
+            slideTo(index);
+            onChange(option.key);
           }}
           className="h-11 flex-row items-center justify-center gap-[6px] overflow-hidden px-1"
-          style={segmentWidth > 0 ? { width: segmentWidth } : { flex: 1 }}
+          style={
+            segmentWidth > 0
+              ? { width: segmentWidth }
+              : // Prima della misura (primo frame) lo sfondo del segmento attivo è statico.
+                {
+                  flex: 1,
+                  borderRadius: 14,
+                  backgroundColor: option.key === value ? indicatorColor : undefined,
+                }
+          }
         >
           <SegmentLabel label={option.label} index={index} progress={progress} activeColor={activeColor} />
           {option.dot ? <View className="h-[7px] w-[7px] rounded-full bg-live" /> : null}
@@ -126,9 +183,17 @@ function SegmentLabel({
   progress: SharedValue<number>;
   activeColor: string;
 }) {
+  // Tutto nello stile animato: NativeWind scarterebbe le classi di un Animated.Text
+  // che riceve anche uno stile animato (font e misure tornerebbero quelli di default).
   const style = useAnimatedStyle(() => {
     const distance = Math.min(1, Math.abs(progress.value - index));
     return {
+      maxWidth: '100%',
+      flexShrink: 1,
+      textAlign: 'center',
+      fontSize: 13,
+      fontWeight: '800',
+      lineHeight: 16,
       color: interpolateColor(distance, [0, 1], [activeColor, 'rgba(244,242,237,0.55)']),
     };
   });
@@ -139,7 +204,6 @@ function SegmentLabel({
       allowFontScaling={false}
       adjustsFontSizeToFit
       minimumFontScale={0.82}
-      className="max-w-full shrink text-center text-[13px] font-extrabold leading-[16px]"
       style={style}
     >
       {label}

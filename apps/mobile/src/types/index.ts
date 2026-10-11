@@ -25,6 +25,10 @@ export interface CrewMember {
   role: CrewRole;
   /** `false` = invito spedito ma non ancora accettato. */
   confirmed: boolean;
+  /** Numero per chiamata e WhatsApp: visibile solo alla crew dello stesso viaggio. */
+  phone?: string;
+  /** Bio breve, la stessa del profilo: chi è e com'è viaggiare con lui/lei. */
+  bio?: string;
 }
 
 /* ── Documenti ───────────────────────────────────────────────────────── */
@@ -146,6 +150,15 @@ export type NoteMood = '😂 Aneddoto' | '📍 Posto' | '💭 Pensiero' | '🔒 
 
 export type ReactionKey = '🔥' | '😂' | '❤️' | '🤯';
 
+/** Commento di un compagno sotto un ricordo. */
+export interface MemoryComment {
+  id: string;
+  authorId: string;
+  text: string;
+  /** Orario leggibile: '18:42'. */
+  time: string;
+}
+
 interface MemoryBase {
   id: string;
   dayId: DayId;
@@ -153,6 +166,11 @@ interface MemoryBase {
   /** Orario leggibile: '18:42'. */
   time: string;
   visibility: MemoryVisibility;
+  /** Le reazioni valgono per foto, video e note: sono il "like" della crew. */
+  reactions: Partial<Record<ReactionKey, number>>;
+  myReaction: ReactionKey | null;
+  /** Dal più vecchio al più recente. Assente = nessun commento. */
+  comments?: MemoryComment[];
 }
 
 export interface PhotoMemory extends MemoryBase {
@@ -164,8 +182,6 @@ export interface PhotoMemory extends MemoryBase {
   aspectRatio: number;
   /** Solo per i video: '0:14'. */
   durationLabel?: string;
-  reactions: Partial<Record<ReactionKey, number>>;
-  myReaction: ReactionKey | null;
 }
 
 export interface NoteMemory extends MemoryBase {

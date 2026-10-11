@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/Toast';
 import { haptics } from '@/lib/haptics';
 import { formatBytes } from '@/lib/offlineDocuments';
 import { useDocumentSource } from '@/store/OfflineLibrary';
+import { SCREEN_TOP_GAP } from '@/theme/layout';
 import { palette } from '@/theme/palette';
 import type { DocumentRef } from '@/types';
 
@@ -41,7 +42,7 @@ export function DocumentViewerModal({ doc, onClose }: Props) {
       <SafeAreaView className="flex-1 bg-ink-950" edges={['bottom']}>
         {doc ? (
           <>
-            <View className="flex-row items-center gap-3 px-[18px] pb-4" style={{ paddingTop: insets.top + 10 }}>
+            <View className="flex-row items-center gap-3 px-[18px] pb-4" style={{ paddingTop: insets.top + SCREEN_TOP_GAP }}>
               <Pressable
                 onPress={() => {
                   haptics.tap();

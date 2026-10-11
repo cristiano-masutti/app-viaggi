@@ -19,6 +19,7 @@ import { PrimaryButton } from '@/components/ui/Buttons';
 import { FilterChipRow } from '@/components/ui/FilterChipRow';
 import { SmartImage } from '@/components/ui/SmartImage';
 import { haptics } from '@/lib/haptics';
+import { SCREEN_TOP_GAP } from '@/theme/layout';
 import { palette } from '@/theme/palette';
 import type { DayId, MemoryVisibility, NewMemoryDraft, NoteMood, Trip } from '@/types';
 
@@ -89,7 +90,10 @@ export function NewMemoryModal({ visible, trip, defaultDayId, onClose, onSave }:
 
   return (
     <FullScreenSheet visible={visible} onClose={onClose}>
-      <View className="flex-row items-center gap-3 px-[18px] pb-3" style={{ paddingTop: insets.top + 10 }}>
+      <View
+        className="flex-row items-center gap-3 px-[18px] pb-3"
+        style={{ paddingTop: insets.top + SCREEN_TOP_GAP }}
+      >
         <Pressable
           onPress={() => {
             haptics.tap();

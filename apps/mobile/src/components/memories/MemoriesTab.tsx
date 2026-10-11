@@ -1,7 +1,8 @@
 import { FlashList } from '@shopify/flash-list';
 import { Plus } from 'lucide-react-native';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
+import Animated, { FadeIn, useSharedValue } from 'react-native-reanimated';
 
 import { FilterChipRow, type FilterChip } from '@/components/ui/FilterChipRow';
 import { PrimaryButton } from '@/components/ui/Buttons';
@@ -10,6 +11,7 @@ import { noteMemories, photoMemories } from '@/lib/trip';
 import type { HeaderScroll } from '@/lib/useHeaderScroll';
 import type { CrewMember, Memory, NoteMemory, PhotoMemory, ReactionKey, Trip } from '@/types';
 
+import { lastCommentPreview } from './CommentsModal';
 import { NoteCard } from './NoteCard';
 import { PhotoTile } from './PhotoTile';
 
@@ -32,6 +34,8 @@ interface Props {
   onReact: (memoryId: string, reaction: ReactionKey) => void;
   onEditNote: (note: NoteMemory) => void;
   onDeleteNote: (memoryId: string) => void;
+  /** Apre i commenti di una nota (quelli delle foto si aprono dal visore). */
+  onOpenComments: (memoryId: string) => void;
 }
 
 /**
@@ -53,10 +57,49 @@ export function MemoriesTab({
   onReact,
   onEditNote,
   onDeleteNote,
+  onOpenComments,
 }: Props) {
   const [format, setFormat] = useState<FormatKey>('photos');
+  // Sopravvive al cambio di lista (griglia ↔ diario): lo switcher viene ricreato,
+  // la sua pillola no, e continua a scivolare.
+  const formatProgress = useSharedValue(0);
   const [dayFilter, setDayFilter] = useState<string>(ALL);
   const [authorFilter, setAuthorFilter] = useState<string>(ALL);
+
+  /**
+   * Cambio di contenuto (formato o filtri): le card visibili si rimontano ed
+   * entrano in dissolvenza. Il timestamp limita l'effetto al cambio stesso,
+   * così le card che compaiono durante lo scroll restano immediate.
+   */
+  const [contentVersion, setContentVersion] = useState(0);
+  const changedAt = useRef(0);
+  const markChange = useCallback(() => {
+    changedAt.current = Date.now();
+    setContentVersion((version) => version + 1);
+  }, []);
+  const entering = () => (Date.now() - changedAt.current < 500 ? FadeIn.duration(220) : undefined);
+
+  const changeFormat = useCallback(
+    (next: FormatKey) => {
+      markChange();
+      setFormat(next);
+    },
+    [markChange],
+  );
+  const changeDayFilter = useCallback(
+    (next: string) => {
+      markChange();
+      setDayFilter(next);
+    },
+    [markChange],
+  );
+  const changeAuthorFilter = useCallback(
+    (next: string) => {
+      markChange();
+      setAuthorFilter(next);
+    },
+    [markChange],
+  );
 
   const crewById = useMemo(() => {
     const map = new Map<string, CrewMember>();
@@ -115,30 +158,48 @@ export function MemoriesTab({
 
   const renderPhoto = useCallback(
     ({ item }: { item: PhotoMemory }) => (
-      <View className="p-[5px]">
-        <PhotoTile
-          memory={item}
-          author={crewById.get(item.authorId)}
-          onPress={() => onOpenPhoto(item)}
-          onQuickReact={(reaction) => onReact(item.id, reaction)}
-        />
-      </View>
+      <Animated.View key={contentVersion} entering={entering()}>
+        <View className="p-[5px]">
+          <PhotoTile
+            memory={item}
+            author={crewById.get(item.authorId)}
+            onPress={() => onOpenPhoto(item)}
+            onQuickReact={(reaction) => onReact(item.id, reaction)}
+          />
+        </View>
+      </Animated.View>
     ),
-    [crewById, onOpenPhoto, onReact],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contentVersion, crewById, onOpenPhoto, onReact],
   );
 
   const renderNote = useCallback(
     ({ item }: { item: NoteMemory }) => (
-      <NoteCard
-        note={item}
-        author={crewById.get(item.authorId)}
-        dayLabel={dayLabelById.get(item.dayId) ?? item.dayId}
-        mine={item.authorId === currentUserId}
-        onEdit={() => onEditNote(item)}
-        onDelete={() => onDeleteNote(item.id)}
-      />
+      <Animated.View key={contentVersion} entering={entering()}>
+        <NoteCard
+          note={item}
+          author={crewById.get(item.authorId)}
+          dayLabel={dayLabelById.get(item.dayId) ?? item.dayId}
+          mine={item.authorId === currentUserId}
+          onEdit={() => onEditNote(item)}
+          onDelete={() => onDeleteNote(item.id)}
+          onReact={(reaction) => onReact(item.id, reaction)}
+          onOpenComments={() => onOpenComments(item.id)}
+          commentsPreview={lastCommentPreview(item.comments, crewById, currentUserId)}
+        />
+      </Animated.View>
     ),
-    [crewById, currentUserId, dayLabelById, onDeleteNote, onEditNote],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      contentVersion,
+      crewById,
+      currentUserId,
+      dayLabelById,
+      onDeleteNote,
+      onEditNote,
+      onOpenComments,
+      onReact,
+    ],
   );
 
   const header = (
@@ -155,20 +216,21 @@ export function MemoriesTab({
           { key: 'diary', label: '📖 Diario' },
         ]}
         value={format}
-        onChange={setFormat}
+        onChange={changeFormat}
+        progress={formatProgress}
       />
 
       <View className="gap-2.5">
         <FilterChipRow
           chips={dayChips}
           value={dayFilter}
-          onChange={setDayFilter}
+          onChange={changeDayFilter}
           accessibilityLabel="Filtra per tappa"
         />
         <FilterChipRow
           chips={crewChips}
           value={authorFilter}
-          onChange={setAuthorFilter}
+          onChange={changeAuthorFilter}
           accessibilityLabel="Filtra per compagno di viaggio"
         />
       </View>

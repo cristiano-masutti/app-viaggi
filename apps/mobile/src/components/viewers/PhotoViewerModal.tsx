@@ -1,10 +1,12 @@
 import { Lock, Trash2, X } from 'lucide-react-native';
 import React from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { CommentsButton } from '@/components/memories/CommentsModal';
 import { ReactionBar } from '@/components/memories/ReactionBar';
 import { haptics } from '@/lib/haptics';
+import { SCREEN_TOP_GAP } from '@/theme/layout';
 import { palette } from '@/theme/palette';
 import type { CrewMember, PhotoMemory, ReactionKey } from '@/types';
 
@@ -18,7 +20,15 @@ interface Props {
   canDelete?: boolean;
   onToggleReaction: (reaction: ReactionKey) => void;
   onDelete?: () => void;
+  onOpenComments?: () => void;
+  /** Anteprima dell'ultimo commento: vedi `lastCommentPreview`. */
+  commentsPreview?: string;
   onClose: () => void;
+  /**
+   * Modale dei commenti: va montata *dentro* questo Modal, altrimenti iOS non
+   * riesce a presentarla sopra il visore già aperto.
+   */
+  children?: React.ReactNode;
 }
 
 /**
@@ -35,15 +45,23 @@ export function PhotoViewerModal({
   canDelete = false,
   onToggleReaction,
   onDelete,
+  onOpenComments,
+  commentsPreview,
   onClose,
+  children,
 }: Props) {
+  const insets = useSafeAreaInsets();
+
   return (
     <Modal visible={!!memory} animationType="fade" transparent statusBarTranslucent onRequestClose={onClose}>
       <View className="flex-1 bg-black">
-        <SafeAreaView className="flex-1" edges={['top', 'bottom']}>
+        <SafeAreaView className="flex-1" edges={['bottom']}>
           {memory ? (
             <>
-              <View className="z-10 flex-row items-center gap-3 px-[18px] pb-3 pt-2">
+              <View
+                className="z-10 flex-row items-center gap-3 px-[18px] pb-3"
+                style={{ paddingTop: insets.top + SCREEN_TOP_GAP }}
+              >
                 <Pressable
                   onPress={() => {
                     haptics.tap();
@@ -88,7 +106,9 @@ export function PhotoViewerModal({
                 ) : null}
 
                 <View className="flex-row items-center justify-between gap-3">
-                  <ReactionBar memory={memory} onToggle={onToggleReaction} />
+                  <View className="flex-1 flex-row flex-wrap items-center gap-2">
+                    <ReactionBar memory={memory} onToggle={onToggleReaction} />
+                  </View>
                   {canDelete && onDelete ? (
                     <Pressable
                       accessibilityLabel="Elimina ricordo"
@@ -102,10 +122,20 @@ export function PhotoViewerModal({
                     </Pressable>
                   ) : null}
                 </View>
+
+                {/* Commenti su una riga a sé: non si confondono con le reazioni. */}
+                {onOpenComments ? (
+                  <CommentsButton
+                    count={memory.comments?.length ?? 0}
+                    preview={commentsPreview}
+                    onPress={onOpenComments}
+                  />
+                ) : null}
               </View>
             </>
           ) : null}
         </SafeAreaView>
+        {children}
       </View>
     </Modal>
   );

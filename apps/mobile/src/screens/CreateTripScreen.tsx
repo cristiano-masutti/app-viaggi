@@ -3,7 +3,7 @@ import { CalendarDays, Camera, ImagePlus, Phone, UserPlus, UserRound, X } from '
 import React, { useCallback, useMemo, useState } from 'react';
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/ui/Buttons';
 import { SectionLabel } from '@/components/ui/Card';
@@ -13,6 +13,7 @@ import { maskItalianDate, parseItalianDate, toISO } from '@/lib/date';
 import { haptics } from '@/lib/haptics';
 import type { RootStackScreenProps } from '@/navigation/types';
 import { useAppActions, useProfile } from '@/store/AppStore';
+import { SCREEN_TOP_GAP } from '@/theme/layout';
 import { palette } from '@/theme/palette';
 
 const COVER_HEIGHT = 176;
@@ -26,6 +27,7 @@ const COVER_HEIGHT = 176;
  * niente galleria di preset finti che poi nessuno userebbe.
  */
 export function CreateTripScreen({ navigation }: RootStackScreenProps<'CreateTrip'>) {
+  const insets = useSafeAreaInsets();
   const profile = useProfile();
   const { createTrip } = useAppActions();
 
@@ -93,8 +95,11 @@ export function CreateTripScreen({ navigation }: RootStackScreenProps<'CreateTri
   }, [cover, coordinator, coordinatorPhone, createTrip, crew, duration, navigation, title]);
 
   return (
-    <SafeAreaView className="flex-1 bg-ink-950" edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-3 border-b border-ink-700 px-[18px] pb-3.5 pt-1">
+    <SafeAreaView className="flex-1 bg-ink-950" edges={['bottom']}>
+      <View
+        className="flex-row items-center gap-3 border-b border-ink-700 px-[18px] pb-3.5"
+        style={{ paddingTop: insets.top + SCREEN_TOP_GAP }}
+      >
         <Pressable
           onPress={() => navigation.goBack()}
           accessibilityLabel="Annulla creazione viaggio"

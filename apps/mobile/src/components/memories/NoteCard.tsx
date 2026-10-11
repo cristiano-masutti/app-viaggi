@@ -3,7 +3,10 @@ import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { haptics } from '@/lib/haptics';
-import type { CrewMember, NoteMemory } from '@/types';
+import type { CrewMember, NoteMemory, ReactionKey } from '@/types';
+
+import { CommentsButton } from './CommentsModal';
+import { ReactionBar } from './ReactionBar';
 
 interface Props {
   note: NoteMemory;
@@ -13,6 +16,10 @@ interface Props {
   mine: boolean;
   onEdit?: () => void;
   onDelete?: () => void;
+  onReact?: (reaction: ReactionKey) => void;
+  onOpenComments?: () => void;
+  /** Anteprima dell'ultimo commento: vedi `lastCommentPreview`. */
+  commentsPreview?: string;
 }
 
 /** Colori del tag, sempre sul fondo avorio: mai due toni caldi in conflitto. */
@@ -29,7 +36,17 @@ const MOOD_STYLES: Record<string, { chip: string; text: string }> = {
  * È l'unico elemento chiaro dell'app: il contrasto con il fondo nero la fa
  * leggere come carta appoggiata sul tavolo, non come l'ennesima card scura.
  */
-export function NoteCard({ note, author, dayLabel, mine, onEdit, onDelete }: Props) {
+export function NoteCard({
+  note,
+  author,
+  dayLabel,
+  mine,
+  onEdit,
+  onDelete,
+  onReact,
+  onOpenComments,
+  commentsPreview,
+}: Props) {
   const mood = MOOD_STYLES[note.mood.slice(0, 2)] ?? MOOD_STYLES['💭'];
 
   return (
@@ -78,6 +95,19 @@ export function NoteCard({ note, author, dayLabel, mine, onEdit, onDelete }: Pro
         <View className="flex-row items-center gap-1.5">
           <Lock size={12} color="#1C1917" strokeWidth={2.2} />
           <Text className="text-[11px] font-bold text-cream-ink/55">Visibile solo a te</Text>
+        </View>
+      ) : onReact || onOpenComments ? (
+        // Reazioni e commenti solo sulle note condivise: quelle private le vede solo l'autore.
+        <View className="gap-2.5">
+          {onReact ? <ReactionBar memory={note} onToggle={onReact} variant="compact" tone="cream" /> : null}
+          {onOpenComments ? (
+            <CommentsButton
+              count={note.comments?.length ?? 0}
+              preview={commentsPreview}
+              onPress={onOpenComments}
+              tone="cream"
+            />
+          ) : null}
         </View>
       ) : null}
     </View>

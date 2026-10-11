@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
 import React from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Extrapolation,
   interpolate,
@@ -8,6 +8,9 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { SCREEN_TOP_GAP } from '@/theme/layout';
+import { palette } from '@/theme/palette';
 
 interface Props {
   title: string;
@@ -52,8 +55,9 @@ export function ScreenHeader({
   const insets = useSafeAreaInsets();
 
   const veil = useAnimatedStyle(() => {
-    if (pinned) return { opacity: 1 };
+    if (pinned) return { flex: 1, opacity: 1 };
     return {
+      flex: 1,
       opacity: scrollY ? interpolate(scrollY.value, [0, FADE_DISTANCE], [0, 1], Extrapolation.CLAMP) : 0,
     };
   });
@@ -62,14 +66,19 @@ export function ScreenHeader({
     <View
       pointerEvents="box-none"
       onLayout={(event) => onHeight?.(event.nativeEvent.layout.height)}
-      style={{ paddingTop: insets.top + (compact ? 10 : 14) }}
+      style={{ paddingTop: insets.top + SCREEN_TOP_GAP }}
       className="absolute left-0 right-0 top-0 z-20"
     >
-      <Animated.View pointerEvents="none" style={veil} className="absolute inset-0">
-        <BlurView intensity={48} tint="dark" className="flex-1" />
-        <View className="absolute inset-0 bg-ink-950/55" />
-        <View className="absolute bottom-0 left-0 right-0 h-px bg-ink-700" />
-      </Animated.View>
+      {/* NativeWind scarta classi e stile statico di un Animated.View che riceve anche
+          uno stile animato: la posizione sta su una View normale, l'Animated.View
+          riceve solo l'opacità. Senza questo il velo finiva alto 0 sopra il titolo. */}
+      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+        <Animated.View style={veil}>
+          <BlurView intensity={48} tint="dark" style={StyleSheet.absoluteFill} />
+          <View style={[StyleSheet.absoluteFill, styles.tint]} />
+          <View style={styles.edge} />
+        </Animated.View>
+      </View>
 
       <View className={`flex-row items-center gap-3 px-5 ${compact ? 'pb-3' : 'pb-4'}`}>
         {left}
@@ -107,3 +116,18 @@ export function HeaderIconButton({ children }: { children: React.ReactNode }) {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  /** `bg-ink-950/55`: velo scuro sopra la sfocatura, il titolo resta leggibile su qualsiasi foto. */
+  tint: {
+    backgroundColor: 'rgba(13,13,17,0.55)',
+  },
+  edge: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    height: 1,
+    backgroundColor: palette.border,
+  },
+});

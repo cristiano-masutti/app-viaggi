@@ -9,6 +9,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { palette } from '@/theme/palette';
+
 type Tone = 'live' | 'accent' | 'neutral' | 'cream';
 
 const TONE_STYLES: Record<Tone, { container: string; text: string }> = {
@@ -63,14 +65,20 @@ function PulseDot() {
     );
   }, [scale]);
 
+  // Tutto nello stile animato: NativeWind scarta le classi se c'è anche quello animato.
   const style = useAnimatedStyle(() => ({
+    position: 'absolute',
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: palette.live,
     transform: [{ scale: scale.value }],
     opacity: 2.1 - scale.value,
   }));
 
   return (
     <View className="h-[7px] w-[7px] items-center justify-center">
-      <Animated.View className="absolute h-[7px] w-[7px] rounded-full bg-live" style={style} />
+      <Animated.View style={style} />
       <View className="h-[7px] w-[7px] rounded-full bg-live" />
     </View>
   );

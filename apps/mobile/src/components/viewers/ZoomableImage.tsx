@@ -84,14 +84,18 @@ export function ZoomableImage({ uri, blurhash, onSingleTap, maxScale = 4 }: Prop
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [maxScale, onSingleTap]);
 
+  // Misure dentro lo stile animato: NativeWind scarta le classi di un Animated.View
+  // che riceve anche uno stile animato, e la foto finirebbe in un box 0×0.
   const style = useAnimatedStyle(() => ({
+    width: '100%',
+    height: '100%',
     transform: [{ translateX: offsetX.value }, { translateY: offsetY.value }, { scale: scale.value }],
   }));
 
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View className="flex-1 items-center justify-center">
-        <Animated.View className="h-full w-full" style={style}>
+        <Animated.View style={style}>
           <SmartImage
             uri={uri}
             blurhash={blurhash}
