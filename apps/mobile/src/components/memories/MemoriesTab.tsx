@@ -30,7 +30,8 @@ interface Props {
   /** Componente di scroll che porta con sé l'animated ref dell'header. */
   scrollComponent: HeaderScroll['scrollComponent'];
   onNewMemory: () => void;
-  onOpenPhoto: (memory: PhotoMemory) => void;
+  /** `roll`: le foto visibili con i filtri attivi, tra cui il visore fa scorrere. */
+  onOpenPhoto: (memory: PhotoMemory, roll: PhotoMemory[]) => void;
   onReact: (memoryId: string, reaction: ReactionKey) => void;
   onEditNote: (note: NoteMemory) => void;
   onDeleteNote: (memoryId: string) => void;
@@ -163,14 +164,14 @@ export function MemoriesTab({
           <PhotoTile
             memory={item}
             author={crewById.get(item.authorId)}
-            onPress={() => onOpenPhoto(item)}
+            onPress={() => onOpenPhoto(item, photos)}
             onQuickReact={(reaction) => onReact(item.id, reaction)}
           />
         </View>
       </Animated.View>
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [contentVersion, crewById, onOpenPhoto, onReact],
+    [contentVersion, crewById, onOpenPhoto, onReact, photos],
   );
 
   const renderNote = useCallback(

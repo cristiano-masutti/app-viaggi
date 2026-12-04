@@ -84,6 +84,8 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const [viewerDoc, setViewerDoc] = useState<DocumentRef | null>(null);
   const [viewerPhotoId, setViewerPhotoId] = useState<string | null>(null);
+  /** Gli id del rullino: le foto della griglia filtrata da cui si è aperto il visore. */
+  const [viewerRollIds, setViewerRollIds] = useState<string[]>([]);
   const [editingNote, setEditingNote] = useState<NoteMemory | null>(null);
   const [newMemoryOpen, setNewMemoryOpen] = useState(false);
   const [commentsMemoryId, setCommentsMemoryId] = useState<string | null>(null);
@@ -106,6 +108,11 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
     () => photoMemories(trip?.memories ?? []).find((memory) => memory.id === viewerPhotoId) ?? null,
     [trip?.memories, viewerPhotoId],
   );
+  /** Il rullino riletto dallo store: una foto eliminata sparisce anche da qui. */
+  const viewerRoll = useMemo(() => {
+    const byId = new Map(photoMemories(trip?.memories ?? []).map((memory) => [memory.id, memory]));
+    return viewerRollIds.flatMap((id) => byId.get(id) ?? []);
+  }, [trip?.memories, viewerRollIds]);
 
   const editConfig = useMemo(
     () => (trip && editing ? buildEditConfig(trip, editing) : null),
@@ -239,7 +246,8 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
   );
 
   const deleteMemory = useCallback(
-    (memoryId: string) => {
+    /** `nextViewerId`: la foto del rullino su cui restare dopo l'eliminazione. */
+    (memoryId: string, nextViewerId: string | null = null) => {
       if (!trip) return;
       Alert.alert('Eliminare questo ricordo?', 'Sparirà dal viaggio per tutta la crew.', [
         { text: 'Annulla', style: 'cancel' },
@@ -248,7 +256,7 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
           style: 'destructive',
           onPress: () => {
             actions.deleteMemory(trip.id, memoryId);
-            setViewerPhotoId(null);
+            setViewerPhotoId(nextViewerId);
             toast.show('Ricordo eliminato');
           },
         },
@@ -356,7 +364,10 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
               bottomPadding={bottomPadding}
               scrollComponent={activeScroll.scrollComponent}
               onNewMemory={() => setNewMemoryOpen(true)}
-              onOpenPhoto={(memory) => setViewerPhotoId(memory.id)}
+              onOpenPhoto={(memory, roll) => {
+                setViewerRollIds(roll.map((photo) => photo.id));
+                setViewerPhotoId(memory.id);
+              }}
               onReact={react}
               onEditNote={setEditingNote}
               onDeleteNote={deleteMemory}
@@ -451,11 +462,22 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
 
       <PhotoViewerModal
         memory={viewerPhoto}
+        photos={viewerRoll}
+        onChangePhoto={(id) => {
+          setCommentsMemoryId(null);
+          setViewerPhotoId(id);
+        }}
         author={trip.crew.find((member) => member.id === viewerPhoto?.authorId)}
         dayLabel={dayLabelOfViewer}
         canDelete={viewerPhoto?.authorId === profile.id}
         onToggleReaction={(reaction) => viewerPhoto && react(viewerPhoto.id, reaction)}
-        onDelete={() => viewerPhoto && deleteMemory(viewerPhoto.id)}
+        onDelete={() => {
+          if (!viewerPhoto) return;
+          // Come nella galleria: eliminata una foto si resta nel rullino, sulla vicina.
+          const at = viewerRoll.findIndex((photo) => photo.id === viewerPhoto.id);
+          const neighbour = viewerRoll[at + 1] ?? viewerRoll[at - 1];
+          deleteMemory(viewerPhoto.id, neighbour?.id ?? null);
+        }}
         onOpenComments={() => viewerPhoto && setCommentsMemoryId(viewerPhoto.id)}
         commentsPreview={lastCommentPreview(viewerPhoto?.comments, crewById, profile.id)}
         onClose={() => {

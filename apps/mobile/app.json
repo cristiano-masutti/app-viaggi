@@ -20,7 +20,11 @@
       "infoPlist": {
         "NSFaceIDUsageDescription": "Sblocca rapidamente l'app senza reinserire le credenziali.",
         "NSPhotoLibraryUsageDescription": "Serve per scegliere la copertina del viaggio e caricare i ricordi della crew.",
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "LSApplicationQueriesSchemes": [
+          "instagram"
+        ],
+        "NSPhotoLibraryAddUsageDescription": "Serve per salvare nella galleria le foto dei ricordi del viaggio."
       }
     },
     "android": {
@@ -63,7 +67,19 @@
         {
           "backgroundColor": "#0D0D11"
         }
-      ]
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Serve per scegliere la copertina del viaggio e caricare i ricordi della crew.",
+          "savePhotosPermission": "Serve per salvare nella galleria le foto dei ricordi del viaggio.",
+          "granularPermissions": [
+            "photo",
+            "video"
+          ]
+        }
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": false

@@ -11,6 +11,11 @@ interface Props {
   /** Tocco singolo a zoom 1: chiude il visore. A zoom maggiore non fa nulla. */
   onSingleTap?: () => void;
   maxScale?: number;
+  /**
+   * `true` quando la foto è ingrandita. Serve al rullino: da ingrandita il dito
+   * sposta la foto, non passa alla successiva.
+   */
+  onZoomChange?: (zoomed: boolean) => void;
 }
 
 /**
@@ -24,7 +29,7 @@ interface Props {
  * Vive qui in un pezzo solo perché la usano sia il visore dei ricordi sia
  * quello del passaporto: un solo comportamento di zoom in tutta l'app.
  */
-export function ZoomableImage({ uri, blurhash, onSingleTap, maxScale = 4 }: Props) {
+export function ZoomableImage({ uri, blurhash, onSingleTap, maxScale = 4, onZoomChange }: Props) {
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const offsetX = useSharedValue(0);
@@ -33,8 +38,14 @@ export function ZoomableImage({ uri, blurhash, onSingleTap, maxScale = 4 }: Prop
   const startY = useSharedValue(0);
 
   const gesture = useMemo(() => {
+    const notifyZoom = (zoomed: boolean) => {
+      'worklet';
+      if (onZoomChange) runOnJS(onZoomChange)(zoomed);
+    };
+
     const reset = () => {
       'worklet';
+      notifyZoom(false);
       scale.value = withSpring(1, slideSpring);
       savedScale.value = 1;
       offsetX.value = withSpring(0, slideSpring);
@@ -47,11 +58,21 @@ export function ZoomableImage({ uri, blurhash, onSingleTap, maxScale = 4 }: Prop
       })
       .onEnd(() => {
         if (scale.value <= 1) reset();
-        else savedScale.value = scale.value;
+        else {
+          savedScale.value = scale.value;
+          notifyZoom(true);
+        }
       });
 
     const pan = Gesture.Pan()
       .averageTouches(true)
+      // A zoom 1 con un dito il pan non parte proprio: lo swipe resta alla lista
+      // che contiene la foto (il rullino del visore).
+      .manualActivation(true)
+      .onTouchesMove((event, state) => {
+        if (scale.value > 1 || event.numberOfTouches >= 2) state.activate();
+        else state.fail();
+      })
       .onStart(() => {
         startX.value = offsetX.value;
         startY.value = offsetY.value;
@@ -71,6 +92,7 @@ export function ZoomableImage({ uri, blurhash, onSingleTap, maxScale = 4 }: Prop
         } else {
           scale.value = withSpring(2.2, slideSpring);
           savedScale.value = 2.2;
+          notifyZoom(true);
         }
       });
 
@@ -82,7 +104,7 @@ export function ZoomableImage({ uri, blurhash, onSingleTap, maxScale = 4 }: Prop
 
     return Gesture.Race(Gesture.Simultaneous(pinch, pan), Gesture.Exclusive(doubleTap, singleTap));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [maxScale, onSingleTap]);
+  }, [maxScale, onSingleTap, onZoomChange]);
 
   // Misure dentro lo stile animato: NativeWind scarta le classi di un Animated.View
   // che riceve anche uno stile animato, e la foto finirebbe in un box 0×0.
