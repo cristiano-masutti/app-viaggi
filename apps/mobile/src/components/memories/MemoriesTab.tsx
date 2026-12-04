@@ -7,7 +7,7 @@ import Animated, { FadeIn, useSharedValue } from 'react-native-reanimated';
 import { FilterChipRow, type FilterChip } from '@/components/ui/FilterChipRow';
 import { PrimaryButton } from '@/components/ui/Buttons';
 import { SegmentedSwitcher } from '@/components/ui/SegmentedSwitcher';
-import { noteMemories, photoMemories } from '@/lib/trip';
+import { MEMORIES_GRACE_DAYS, memoriesClosed, noteMemories, photoMemories } from '@/lib/trip';
 import type { HeaderScroll } from '@/lib/useHeaderScroll';
 import type { CrewMember, Memory, NoteMemory, PhotoMemory, ReactionKey, Trip } from '@/types';
 
@@ -202,13 +202,22 @@ export function MemoriesTab({
     ],
   );
 
+  // Passati i giorni di grazia dopo il rientro, l'album è chiuso: si guarda, non si aggiunge.
+  const closed = memoriesClosed(trip);
+
   const header = (
     <View className="gap-3.5 pb-4">
-      <PrimaryButton
-        label="Nuovo Ricordo"
-        icon={<Plus size={19} color="#FFFFFF" strokeWidth={2.7} />}
-        onPress={onNewMemory}
-      />
+      {closed ? (
+        <Text className="text-center text-[12.5px] font-semibold text-mist">
+          L'album è chiuso: i ricordi si aggiungono fino a {MEMORIES_GRACE_DAYS} giorni dal rientro.
+        </Text>
+      ) : (
+        <PrimaryButton
+          label="Nuovo Ricordo"
+          icon={<Plus size={19} color="#FFFFFF" strokeWidth={2.7} />}
+          onPress={onNewMemory}
+        />
+      )}
 
       <SegmentedSwitcher
         options={[
@@ -241,7 +250,7 @@ export function MemoriesTab({
     <View className="items-center gap-2 rounded-card border border-dashed border-ink-700 px-5 py-9">
       <Text className="text-[14.5px] font-extrabold text-bone">Nessun ricordo con questi filtri</Text>
       <Text className="text-center text-[12.5px] font-semibold text-mist">
-        Cambia giorno o compagno, oppure aggiungine uno tu.
+        {closed ? 'Cambia giorno o compagno.' : 'Cambia giorno o compagno, oppure aggiungine uno tu.'}
       </Text>
     </View>
   );

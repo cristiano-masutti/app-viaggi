@@ -8,8 +8,20 @@ import { prisma } from '../helpers/db.js';
 import { createMemory, createTripWithCrew } from '../helpers/factories.js';
 import { fileForm, HTML, JPEG, MP4 } from '../helpers/files.js';
 
-async function setup() {
-  const crew = await createTripWithCrew();
+const DAY = 86_400_000;
+
+/** Mezzanotte UTC di `offset` giorni da oggi, come una colonna `@db.Date`. */
+function utcDay(offset: number) {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) + offset * DAY);
+}
+
+/** Di default il viaggio è in corso: 10 giorni, iniziato 3 giorni fa. */
+async function setup({ endsInDays = 6 }: { endsInDays?: number } = {}) {
+  const crew = await createTripWithCrew({
+    startDate: utcDay(endsInDays - 9),
+    endDate: utcDay(endsInDays),
+  });
   const testApp = await createTestApp();
   const [coordinator, traveller] = [
     await asUser(testApp.app, crew.coordinator),
@@ -141,6 +153,44 @@ describe('POST memories', () => {
 
     expect(response.statusCode).toBe(415);
     expect(storage.objects.size).toBe(0);
+  });
+});
+
+describe('the window for new memories', () => {
+  it('stays open up to 10 days after the trip ends', async () => {
+    const { as, base } = await setup({ endsInDays: -10 });
+
+    const response = await as.traveller.post(base, {
+      kind: 'note',
+      dayIndex: 1,
+      visibility: 'crew',
+      text: 'Ancora in tempo',
+      mood: 'thought',
+    });
+
+    expect(response.statusCode).toBe(201);
+  });
+
+  it('closes after that, for notes and for photos, storing nothing', async () => {
+    const { as, base, storage } = await setup({ endsInDays: -11 });
+
+    const note = await as.traveller.post(base, {
+      kind: 'note',
+      dayIndex: 1,
+      visibility: 'crew',
+      text: 'Troppo tardi',
+      mood: 'thought',
+    });
+    const photo = await as.traveller.post(
+      base,
+      fileForm(JPEG, { type: 'image/jpeg', fields: { dayIndex: 1, visibility: 'crew' } }),
+    );
+
+    expect(note.statusCode).toBe(409);
+    expect(note.json().error.code).toBe('MEMORIES_CLOSED');
+    expect(photo.statusCode).toBe(409);
+    expect(storage.objects.size).toBe(0);
+    expect(await prisma.memory.count()).toBe(0);
   });
 });
 

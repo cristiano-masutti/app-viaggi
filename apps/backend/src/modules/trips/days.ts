@@ -21,6 +21,28 @@ export function assertDayInTrip(trip: { startDate: Date; endDate: Date }, dayInd
   if (dayIndex < 1 || dayIndex > countDays(trip.startDate, trip.endDate)) throw notFound('Day');
 }
 
+/** Giorni dopo la fine del viaggio in cui si possono ancora pubblicare ricordi. */
+export const MEMORIES_GRACE_DAYS = 10;
+
+/**
+ * Ricordi chiusi: sono passati più di `MEMORIES_GRACE_DAYS` giorni dall'ultimo
+ * giorno del viaggio. Le date sono mezzanotti UTC, come `@db.Date`.
+ */
+export function memoriesClosed(trip: { endDate: Date }, now = new Date()) {
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return today - trip.endDate.getTime() > MEMORIES_GRACE_DAYS * MS_PER_DAY;
+}
+
+export function assertMemoriesOpen(trip: { endDate: Date }) {
+  if (memoriesClosed(trip)) {
+    throw new AppError(
+      409,
+      'MEMORIES_CLOSED',
+      `New memories can be added up to ${MEMORIES_GRACE_DAYS} days after the trip ends`,
+    );
+  }
+}
+
 /** Le stesse regole del body di creazione, per quando le date arrivano da una modifica parziale. */
 export function assertValidDates(startDate: Date, endDate: Date) {
   const message =

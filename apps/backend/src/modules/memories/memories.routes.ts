@@ -13,7 +13,7 @@ import { decodeCursor, encodeCursor } from '../../lib/pagination.js';
 import { parseOrThrow } from '../../lib/validation.js';
 import { removeStoredFiles } from '../../storage/cleanup.js';
 import { SignedUrlDto } from '../documents/documents.schemas.js';
-import { assertDayInTrip } from '../trips/days.js';
+import { assertDayInTrip, assertMemoriesOpen } from '../trips/days.js';
 import { TripParams } from '../trips/trip-access.js';
 import { lockTrip } from '../trips/trip-lock.js';
 import {
@@ -183,8 +183,10 @@ export const memoryRoutes: FastifyPluginAsyncZod = async (app) => {
         const note = parseOrThrow(CreateNoteBody, request.body, 'body');
 
         const memory = await app.prisma.$transaction(async (tx) => {
-          // Il giorno si verifica sotto lock: le date non cambiano finché scriviamo.
-          assertDayInTrip(await lockTrip(tx, trip.id, 'share'), note.dayIndex);
+          // Giorno e finestra si verificano sotto lock: le date non cambiano finché scriviamo.
+          const locked = await lockTrip(tx, trip.id, 'share');
+          assertMemoriesOpen(locked);
+          assertDayInTrip(locked, note.dayIndex);
           return tx.memory.create({
             data: {
               tripId: trip.id,
@@ -204,6 +206,8 @@ export const memoryRoutes: FastifyPluginAsyncZod = async (app) => {
       const upload = await readUpload(request, { accept: MEDIA_FILE_TYPES });
       const file = requireFile(upload);
       const fields = parseOrThrow(MediaFields, upload.fields, 'fields');
+      // Prima del caricamento, così un viaggio chiuso non lascia file orfani.
+      assertMemoriesOpen(trip);
       assertDayInTrip(trip, fields.dayIndex);
 
       const storagePath = `trips/${trip.id}/memories/${crypto.randomUUID()}.${extensionFor(file.type)}`;
@@ -211,7 +215,9 @@ export const memoryRoutes: FastifyPluginAsyncZod = async (app) => {
 
       try {
         const memory = await app.prisma.$transaction(async (tx) => {
-          assertDayInTrip(await lockTrip(tx, trip.id, 'share'), fields.dayIndex);
+          const locked = await lockTrip(tx, trip.id, 'share');
+          assertMemoriesOpen(locked);
+          assertDayInTrip(locked, fields.dayIndex);
           return tx.memory.create({
             data: {
               ...fields,
