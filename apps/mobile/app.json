@@ -63,6 +63,41 @@
         {
           "backgroundColor": "#0D0D11"
         }
+      ],
+      [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "Salva nella galleria solo le foto che scegli di scaricare.",
+          "granularPermissions": []
+        }
+      ],
+      [
+        "expo-sharing",
+        {
+          "ios": {
+            "enabled": true,
+            "activationRule": {
+              "supportsImageWithMaxCount": 100
+            }
+          },
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "image/*"
+            ],
+            "multipleShareMimeTypes": [
+              "image/*"
+            ]
+          }
+        }
+      ],
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "enableSceneSupport": true
+          }
+        }
       ]
     ],
     "experiments": {

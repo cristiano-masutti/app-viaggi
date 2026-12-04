@@ -10,7 +10,7 @@ import { apiTimingMiddleware } from '@/telemetry/apiTiming';
 import { ME } from '@/mock/trips';
 import type { Trip } from '@/types';
 
-import { memoryFromDraft, tripFromDraft } from './drafts';
+import { memoriesFromDraft, tripFromDraft } from './drafts';
 import { createRemoteActions, type RemoteActions } from './remoteActions';
 import { type AppActions, type AppState, mockInitialState, reducer, remoteInitialState } from './state';
 
@@ -101,8 +101,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
       loadTrip: async () => undefined,
       refreshTrips: async () => undefined,
-      addMemory: (tripId, draft) =>
-        dispatch({ type: 'addMemory', tripId, memory: memoryFromDraft(draft, stateRef.current.profile.id) }),
+      addMemory: async (tripId, draft) => {
+        memoriesFromDraft(draft, stateRef.current.profile.id)
+          .reverse()
+          .forEach((memory) => dispatch({ type: 'addMemory', tripId, memory }));
+        return true;
+      },
       updateNote: (tripId, memoryId, text) => dispatch({ type: 'updateNote', tripId, memoryId, text }),
       deleteMemory: (tripId, memoryId) => dispatch({ type: 'deleteMemory', tripId, memoryId }),
       toggleReaction: (tripId, memoryId, reaction) =>

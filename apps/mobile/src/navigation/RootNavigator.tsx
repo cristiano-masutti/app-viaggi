@@ -7,6 +7,8 @@ import {
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import React from 'react';
 
+import { IncomingPhotos } from '@/components/memories/IncomingPhotos';
+import { deviceStorageAvailable } from '@/lib/photoActions';
 import { useAppState } from '@/store/AppStore';
 import { CreateTripScreen } from '@/screens/CreateTripScreen';
 import { LoginScreen } from '@/screens/LoginScreen';
@@ -16,6 +18,7 @@ import { currentScreen, telemetry } from '@/telemetry';
 import { palette } from '@/theme/palette';
 
 import { MainTabs } from './MainTabs';
+import { linking } from './sectionLinks';
 import type { RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -56,13 +59,17 @@ export function RootNavigator() {
   };
 
   return (
+    <>
     <NavigationContainer
       theme={navigationTheme}
+      linking={linking}
       ref={navigation}
       onReady={trackScreen}
       onStateChange={trackScreen}
     >
       <Stack.Navigator
+        // Un link aperto prima del login resta in attesa e si applica appena la sessione c'è.
+        UNSTABLE_routeNamesChangeBehavior="lastUnhandled"
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: palette.background },
@@ -95,5 +102,13 @@ export function RootNavigator() {
         )}
       </Stack.Navigator>
     </NavigationContainer>
+    {deviceStorageAvailable ? (
+      <IncomingPhotos
+        onImported={(tripId) => {
+          if (navigation.isReady()) navigation.navigate('TripDetail', { tripId, section: 'foto' });
+        }}
+      />
+    ) : null}
+    </>
   );
 }

@@ -332,7 +332,8 @@ export interface AppActions {
   loadTrip: (tripId: string) => Promise<void>;
   /** Riallinea l'elenco dei viaggi (hub). */
   refreshTrips: () => Promise<void>;
-  addMemory: (tripId: string, draft: NewMemoryDraft) => void;
+  /** `true` se il ricordo è stato salvato (almeno in parte): la modale può chiudersi. */
+  addMemory: (tripId: string, draft: NewMemoryDraft) => Promise<boolean>;
   /** Correzione del testo di una nota di diario già pubblicata. */
   updateNote: (tripId: string, memoryId: string, text: string) => void;
   deleteMemory: (tripId: string, memoryId: string) => void;

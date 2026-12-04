@@ -1,5 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Lock, Play } from 'lucide-react-native';
+import { Check, Lock, Play } from 'lucide-react-native';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -12,9 +12,11 @@ import { REACTIONS } from './ReactionBar';
 interface Props {
   memory: PhotoMemory;
   author?: CrewMember;
+  /** `undefined` fuori dalla selezione; altrimenti se la foto è tra quelle scelte. */
+  selected?: boolean;
   onPress: () => void;
-  /** Long press: reazione rapida senza aprire il visore. */
-  onQuickReact: (reaction: ReactionKey) => void;
+  /** Long press: reazione rapida senza aprire il visore. Assente durante la selezione. */
+  onQuickReact?: (reaction: ReactionKey) => void;
 }
 
 /**
@@ -24,7 +26,7 @@ interface Props {
  * lo spazio giusto prima che il file arrivi, quindi la masonry non si riassesta
  * mentre le foto si decodificano.
  */
-export function PhotoTile({ memory, author, onPress, onQuickReact }: Props) {
+export function PhotoTile({ memory, author, selected, onPress, onQuickReact }: Props) {
   const totalReactions = Object.values(memory.reactions).reduce((sum, count) => sum + (count ?? 0), 0);
 
   return (
@@ -34,13 +36,17 @@ export function PhotoTile({ memory, author, onPress, onQuickReact }: Props) {
         onPress();
       }}
       // Long press = 🔥, la reazione più usata: un gesto, zero navigazione.
-      onLongPress={() => {
-        haptics.select();
-        onQuickReact(REACTIONS[0]);
-      }}
+      onLongPress={
+        onQuickReact
+          ? () => {
+              haptics.select();
+              onQuickReact(REACTIONS[0]);
+            }
+          : undefined
+      }
       delayLongPress={320}
       accessibilityRole="button"
-      accessibilityLabel={`Ricordo di ${author?.name ?? 'crew'}, ${memory.time}`}
+      accessibilityLabel={`${selected === undefined ? 'Ricordo' : selected ? 'Foto selezionata' : 'Seleziona foto'} di ${author?.name ?? 'crew'}, ${memory.time}`}
       style={{ aspectRatio: memory.aspectRatio }}
       className="w-full overflow-hidden rounded-[18px] border border-ink-700 bg-ink-800"
     >
@@ -54,6 +60,12 @@ export function PhotoTile({ memory, author, onPress, onQuickReact }: Props) {
         locations={[0, 0.4, 1]}
         style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
       />
+
+      {selected !== undefined ? (
+        <View className={`absolute right-2.5 top-2.5 h-7 w-7 items-center justify-center rounded-full border border-white/60 ${selected ? 'bg-tangerine' : 'bg-black/60'}`}>
+          {selected ? <Check size={16} color="#FFFFFF" strokeWidth={2.5} /> : null}
+        </View>
+      ) : null}
 
       {memory.kind === 'video' ? (
         <View className="absolute right-2.5 top-2.5 flex-row items-center gap-1 rounded-chip border border-white/20 bg-ink-950/65 px-2 py-1">

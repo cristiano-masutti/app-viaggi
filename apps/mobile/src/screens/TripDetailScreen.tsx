@@ -8,6 +8,7 @@ import { NewMemoryModal } from '@/components/memories/NewMemoryModal';
 import { buildEditConfig, newEntityId, type EditTarget } from '@/components/organize/editConfig';
 import { OrganizeTab } from '@/components/organize/OrganizeTab';
 import { EditSheet, type EditValues } from '@/components/sheets/EditSheet';
+import { CopySectionLink } from '@/components/ui/CopySectionLink';
 import { HeaderIconButton, ScreenHeader } from '@/components/ui/ScreenHeader';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { SegmentedSwitcher } from '@/components/ui/SegmentedSwitcher';
@@ -16,6 +17,7 @@ import { DocumentViewerModal } from '@/components/viewers/DocumentViewerModal';
 import { PhotoViewerModal } from '@/components/viewers/PhotoViewerModal';
 import { defaultDayId, photoMemories, tripBadge } from '@/lib/trip';
 import { useHeaderScroll } from '@/lib/useHeaderScroll';
+import { getTripSection } from '@/navigation/sectionLinks';
 import { telemetry } from '@/telemetry';
 import { useScreenReady } from '@/telemetry/useScreenReady';
 import type { RootStackScreenProps } from '@/navigation/types';
@@ -63,7 +65,12 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
     };
   }, [loadAttempt, loadTrip, tripId]);
 
-  const [tab, setTab] = useState<TabKey>('memories');
+  // La sezione sta nella rotta: così è anche un link (vibemakers://viaggio/…/foto).
+  // Un viaggio passato non ha Organizza: il vecchio link ricade su Foto.
+  const canOrganize = trip?.status !== 'past';
+  const section = getTripSection(trip?.status, route.params.section);
+  const tab: TabKey = section === 'organizza' ? 'organize' : 'memories';
+  const format = section === 'diario' ? 'diary' : 'photos';
   const [headerHeight, setHeaderHeight] = useState(150);
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const [viewerDoc, setViewerDoc] = useState<DocumentRef | null>(null);
@@ -195,11 +202,17 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
   }, [actions, editing, toast, trip]);
 
   const addMemory = useCallback(
-    (draft: NewMemoryDraft) => {
-      if (!trip) return;
-      actions.addMemory(trip.id, draft);
+    async (draft: NewMemoryDraft) => {
+      if (!trip || !(await actions.addMemory(trip.id, draft))) return false;
       setNewMemoryOpen(false);
-      toast.show(draft.format === 'note' ? 'Nota salvata nel diario' : 'Ricordo pubblicato');
+      toast.show(
+        draft.format === 'note'
+          ? 'Nota salvata nel diario'
+          : (draft.assets?.length ?? 0) > 1
+            ? 'Ricordi pubblicati'
+            : 'Ricordo pubblicato',
+      );
+      return true;
     },
     [actions, toast, trip],
   );
@@ -274,6 +287,7 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
         compact
         pinned
         onHeight={setHeaderHeight}
+        right={<CopySectionLink path={`viaggio/${encodeURIComponent(trip.id)}/${section}`} />}
         left={
           <Pressable
             onPress={() => navigation.goBack()}
@@ -286,16 +300,24 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
           </Pressable>
         }
       >
-        <SegmentedSwitcher options={TABS} value={tab} onChange={setTab} />
+        {canOrganize ? (
+          <SegmentedSwitcher
+            options={TABS}
+            value={tab}
+            onChange={(next) => navigation.setParams({ section: next === 'organize' ? 'organizza' : 'foto' })}
+          />
+        ) : null}
       </ScreenHeader>
 
-      {tab === 'memories' ? (
+      {tab === 'memories' || !canOrganize ? (
         <MemoriesTab
           trip={trip}
           currentUserId={profile.id}
           topPadding={headerHeight}
           bottomPadding={bottomPadding}
           scrollComponent={activeScroll.scrollComponent}
+          format={format}
+          onChangeFormat={(next) => navigation.setParams({ section: next === 'diary' ? 'diario' : 'foto' })}
           onNewMemory={() => setNewMemoryOpen(true)}
           onOpenPhoto={(memory) => setViewerPhotoId(memory.id)}
           onReact={react}
@@ -324,7 +346,7 @@ export function TripDetailScreen({ navigation, route }: RootStackScreenProps<'Tr
         onSave={addMemory}
       />
 
-      {editConfig ? (
+      {canOrganize && editConfig ? (
         <EditSheet
           visible={!!editing}
           title={editConfig.title}

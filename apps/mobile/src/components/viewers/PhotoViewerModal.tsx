@@ -1,10 +1,13 @@
-import { Lock, Trash2, X } from 'lucide-react-native';
-import React from 'react';
+import { Download, Lock, Share2, Trash2, X } from 'lucide-react-native';
+import React, { useRef, useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ReactionBar } from '@/components/memories/ReactionBar';
+import { GhostButton } from '@/components/ui/Buttons';
 import { haptics } from '@/lib/haptics';
+import { deviceStorageAvailable, downloadPhotos, sharePhoto } from '@/lib/photoActions';
+import { useFileUrlResolver } from '@/store/AppStore';
 import { palette } from '@/theme/palette';
 import type { CrewMember, PhotoMemory, ReactionKey } from '@/types';
 
@@ -37,6 +40,21 @@ export function PhotoViewerModal({
   onDelete,
   onClose,
 }: Props) {
+  const resolveFileUrl = useFileUrlResolver();
+  const working = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const run = async (action: () => Promise<unknown>) => {
+    if (working.current) return;
+    working.current = true;
+    setBusy(true);
+    try {
+      await action();
+    } finally {
+      working.current = false;
+      setBusy(false);
+    }
+  };
+
   return (
     <Modal visible={!!memory} animationType="fade" transparent statusBarTranslucent onRequestClose={onClose}>
       <View className="flex-1 bg-black">
@@ -82,6 +100,24 @@ export function PhotoViewerModal({
               />
 
               <View className="gap-3 px-[18px] pb-2 pt-3">
+                {deviceStorageAvailable && memory.kind === 'photo' ? (
+                  <View className="flex-row flex-wrap gap-2">
+                    <GhostButton
+                      label="Scarica foto"
+                      className="px-3"
+                      disabled={busy}
+                      icon={<Download size={16} color="#FFFFFF" />}
+                      onPress={() => { void run(() => downloadPhotos([memory], resolveFileUrl)); }}
+                    />
+                    <GhostButton
+                      label="Condividi (Instagram)"
+                      className="px-3"
+                      disabled={busy}
+                      icon={<Share2 size={16} color="#FFFFFF" />}
+                      onPress={() => { void run(() => sharePhoto(memory, resolveFileUrl)); }}
+                    />
+                  </View>
+                ) : null}
                 {memory.caption ? (
                   <Text className="text-[14.5px] font-semibold leading-[21px] text-white/85">
                     {memory.caption}
