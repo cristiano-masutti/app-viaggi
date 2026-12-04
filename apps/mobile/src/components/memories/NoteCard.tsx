@@ -67,6 +67,7 @@ export function NoteCard({
               onEdit();
             }}
             hitSlop={8}
+            accessibilityRole="button"
             accessibilityLabel="Modifica nota"
             className="h-7 w-7 items-center justify-center rounded-full border border-cream-ink/15"
           >
@@ -81,6 +82,7 @@ export function NoteCard({
               onDelete();
             }}
             hitSlop={8}
+            accessibilityRole="button"
             accessibilityLabel="Elimina nota"
             className="h-7 w-7 items-center justify-center rounded-full border border-cream-ink/15"
           >

@@ -1,6 +1,5 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import * as LocalAuthentication from 'expo-local-authentication';
-import * as SecureStore from 'expo-secure-store';
 import { Eye, EyeOff, Lock, User } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -17,13 +16,22 @@ import {
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AuthError, useAuth } from '@/auth/AuthProvider';
 import { SmartImage } from '@/components/ui/SmartImage';
 import { useAppActions } from '@/store/AppStore';
+import { markAppReady } from '@/telemetry';
 import { palette } from '@/theme/palette';
 
-/** Chiave della sessione salvata: la sua presenza abilita lo Sblocco Rapido. */
-const SESSION_KEY = 'vibemakers.session';
 const LOGIN_HERO_IMAGE = require('../../assets/login-hero.png');
+
+/** Il messaggio per l'utente: cosa fare, non cosa è andato storto dentro. */
+function signInErrorMessage(error: unknown): string {
+  if (error instanceof AuthError) {
+    if (error.reason === 'invalid_credentials') return 'Credenziali non valide. Contatta il coordinatore.';
+    if (error.reason === 'network') return 'Nessuna connessione. Riprova tra poco.';
+  }
+  return 'Accesso non riuscito. Riprova tra poco.';
+}
 
 /**
  * Login essenziale.
@@ -32,12 +40,18 @@ const LOGIN_HERO_IMAGE = require('../../assets/login-hero.png');
  * registrazione autonoma, nessun quiz introduttivo. Chi non ha le credenziali
  * ha un solo percorso — scrivere al coordinatore.
  *
+ * Con il backend reale l'accesso è email e password di Supabase Auth; nel
+ * prototipo qualunque nome utente va bene.
+ *
  * Lo sblocco biometrico è volutamente agnostico: icona neutra e dicitura
  * "Sblocco Rapido", identiche su iOS e Android. Sotto c'è comunque il prompt
- * nativo del sistema, che userà ciò che il device ha configurato.
+ * nativo del sistema, che userà ciò che il device ha configurato. Riapre la
+ * sessione salvata sul telefono, senza ridigitare la password.
  */
 export function LoginScreen() {
   const { signIn } = useAppActions();
+  const auth = useAuth();
+  const remote = auth.mode === 'remote';
   const passwordRef = useRef<TextInputRef>(null);
 
   const [username, setUsername] = useState('');
@@ -46,7 +60,9 @@ export function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [quickUnlockAvailable, setQuickUnlockAvailable] = useState(false);
-  const isDevUsernameOptional = __DEV__;
+  // Nel prototipo, in sviluppo, basta la password; il backend vuole l'email.
+  const isDevUsernameOptional = __DEV__ && !remote;
+  const identifierLabel = auth.identifierLabel;
 
   const quickUnlock = useCallback(async () => {
     setError(null);
@@ -65,6 +81,9 @@ export function LoginScreen() {
     }
   }, [signIn]);
 
+  // Il login è la prima schermata: chiude il tempo di avvio.
+  useEffect(() => markAppReady('Login'), []);
+
   // Lo Sblocco Rapido compare solo se c'è hardware, un'impronta/volto registrato
   // e una sessione salvata: altrimenti è un bottone che non può funzionare.
   useEffect(() => {
@@ -74,25 +93,26 @@ export function LoginScreen() {
       const [hasHardware, isEnrolled, session] = await Promise.all([
         LocalAuthentication.hasHardwareAsync(),
         LocalAuthentication.isEnrolledAsync(),
-        SecureStore.getItemAsync(SESSION_KEY).catch(() => null),
+        auth.hasSavedSession().catch(() => false),
       ]);
-      if (!cancelled) setQuickUnlockAvailable(hasHardware && isEnrolled && !!session);
+      if (!cancelled) setQuickUnlockAvailable(hasHardware && isEnrolled && session);
     })();
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [auth]);
 
   const handleSignIn = useCallback(async () => {
     const missingUsername = !isDevUsernameOptional && username.trim().length === 0;
     const missingPassword = password.length === 0;
 
     if (missingUsername || missingPassword) {
+      const missingIdentifier = remote ? "l'email" : 'il nome utente';
       if (missingUsername && missingPassword) {
-        setError('Mancano nome utente e password.');
+        setError(`Mancano ${remote ? 'email' : 'nome utente'} e password.`);
       } else if (missingUsername) {
-        setError('Manca il nome utente.');
+        setError(`Manca ${missingIdentifier}.`);
       } else {
         setError('Manca la password.');
       }
@@ -102,16 +122,14 @@ export function LoginScreen() {
     setError(null);
     setLoading(true);
     try {
-      // TODO — AUTH: sostituire con la chiamata reale dell'organizzazione.
-      await new Promise((resolve) => setTimeout(resolve, 700));
-      await SecureStore.setItemAsync(SESSION_KEY, 'token-placeholder').catch(() => null);
+      await auth.signIn(username, password);
+      // Lo smontaggio del login arriva con il cambio di stato: niente setState dopo.
       signIn();
-    } catch {
-      setError('Credenziali non valide. Contatta il coordinatore.');
-    } finally {
+    } catch (failure) {
+      setError(signInErrorMessage(failure));
       setLoading(false);
     }
-  }, [isDevUsernameOptional, password, signIn, username]);
+  }, [auth, isDevUsernameOptional, password, remote, signIn, username]);
 
   const canSubmit = password.length > 0 && (isDevUsernameOptional || username.trim().length > 0);
 
@@ -162,8 +180,11 @@ export function LoginScreen() {
                   setUsername(text);
                   setError(null);
                 }}
-                placeholder="Nome utente"
+                placeholder={identifierLabel}
                 autoCapitalize="none"
+                {...(remote
+                  ? { keyboardType: 'email-address' as const, autoComplete: 'email' as const, textContentType: 'emailAddress' as const }
+                  : { autoComplete: 'username' as const, textContentType: 'username' as const })}
                 returnKeyType="next"
                 onSubmitEditing={() => passwordRef.current?.focus()}
               />
@@ -178,6 +199,8 @@ export function LoginScreen() {
                 }}
                 placeholder="Password"
                 secureTextEntry={!showPassword}
+                autoComplete="current-password"
+                textContentType="password"
                 autoCapitalize="none"
                 returnKeyType="go"
                 onSubmitEditing={() => {
@@ -186,6 +209,7 @@ export function LoginScreen() {
                 trailing={
                   <Pressable
                     hitSlop={10}
+                    accessibilityRole="button"
                     accessibilityLabel={showPassword ? 'Nascondi password' : 'Mostra password'}
                     onPress={() => setShowPassword((visible) => !visible)}
                     className="h-11 w-11 items-center justify-center rounded-xl"
@@ -210,6 +234,7 @@ export function LoginScreen() {
                   void handleSignIn();
                 }}
                 disabled={loading}
+                accessibilityRole="button"
                 accessibilityLabel="Accedi"
                 className="mt-6 h-[62px] min-w-[260px] flex-row items-center justify-center self-center rounded-control px-10"
                 style={
@@ -231,7 +256,8 @@ export function LoginScreen() {
                 ) : null}
                 <Text
                   className="text-[18px] font-extrabold tracking-tight"
-                  style={{ color: canSubmit ? '#F4F2ED' : palette.accent }}
+                  // Rosso pieno su nero è 3,2:1, troppo poco per un testo: a bottone vuoto, quello tenue.
+                  style={{ color: canSubmit ? '#F4F2ED' : palette.accentSoft }}
                 >
                   {loading ? 'Verifica…' : 'Accedi'}
                 </Text>
@@ -241,7 +267,7 @@ export function LoginScreen() {
             <Animated.View entering={FadeInDown.delay(140).duration(380)} className="mt-5 gap-5">
               <View className="w-full flex-row items-center gap-3">
                 <View className="h-px flex-1 bg-ink-700" />
-                <Text className="text-[11px] font-bold uppercase tracking-[1.2px] text-bone/40">oppure</Text>
+                <Text className="text-[11px] font-bold uppercase tracking-[1.2px] text-bone/60">oppure</Text>
                 <View className="h-px flex-1 bg-ink-700" />
               </View>
 
@@ -250,6 +276,7 @@ export function LoginScreen() {
                   void quickUnlock();
                 }}
                 disabled={!quickUnlockAvailable}
+                accessibilityRole="button"
                 accessibilityLabel="Sblocco rapido"
                 className={`h-[62px] min-w-[260px] flex-row items-center justify-center self-center rounded-control px-10 ${
                   quickUnlockAvailable ? 'bg-[#1E5BB8]' : 'bg-[#1A2336]'
@@ -262,7 +289,7 @@ export function LoginScreen() {
             </Animated.View>
 
             <View className="mt-auto items-center pt-10">
-              <Text className="text-[13px] font-semibold text-bone/40">
+              <Text className="text-[13px] font-semibold text-bone/60">
                 Problemi con le credenziali? Contatta il coordinatore
               </Text>
             </View>

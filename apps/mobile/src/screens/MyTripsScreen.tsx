@@ -1,6 +1,6 @@
+import { useFocusEffect } from '@react-navigation/native';
 import { FlashList } from '@shopify/flash-list';
-import { Bell } from 'lucide-react-native';
-import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Extrapolation,
@@ -12,20 +12,22 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
+import { useAuth } from '@/auth/AuthProvider';
 import { HeroTripCard, StandardTripCard } from '@/components/trips/TripCards';
 import { DashedPlaceholder } from '@/components/ui/DashedPlaceholder';
-import { HeaderIconButton, ScreenHeader } from '@/components/ui/ScreenHeader';
+import { ScreenHeader } from '@/components/ui/ScreenHeader';
 import { TripCardSkeleton } from '@/components/ui/Skeleton';
 import { useHeaderScroll } from '@/lib/useHeaderScroll';
+import { useScreenReady } from '@/telemetry/useScreenReady';
 import { HUB_SUBTITLES } from '@/lib/trip';
 import { TAB_BAR_SPACE } from '@/navigation/FloatingTabBar';
 import type { MainTabScreenProps } from '@/navigation/types';
-import { useProfile, useTripsByStatus } from '@/store/AppStore';
+import { useAppActions, useAppState, useProfile, useTripsByStatus } from '@/store/AppStore';
 import { slideSpring } from '@/theme/motion';
 import { palette } from '@/theme/palette';
 import type { Trip, TripStatus } from '@/types';
 
-/** Finto primo caricamento: mostra gli skeleton al posto degli spinner. */
+/** Prototipo: finto primo caricamento, per vedere gli skeleton al posto degli spinner. */
 const BOOT_DELAY_MS = 550;
 
 const TAB_ORDER: TripStatus[] = ['ongoing', 'upcoming', 'past'];
@@ -48,7 +50,9 @@ export function MyTripsScreen({ navigation }: MainTabScreenProps<'MyTrips'>) {
   const profile = useProfile();
   const [tab, setTab] = useState<TripStatus>('ongoing');
   const [headerHeight, setHeaderHeight] = useState(180);
-  const [booting, setBooting] = useState(true);
+  const remote = useAuth().mode === 'remote';
+  const { tripsStatus } = useAppState();
+  const { refreshTrips } = useAppActions();
   const position = useSharedValue(0);
   // Le due liste coinvolte nel cambio: solo loro sono visibili durante la dissolvenza.
   const fromIndex = useSharedValue(0);
@@ -58,10 +62,36 @@ export function MyTripsScreen({ navigation }: MainTabScreenProps<'MyTrips'>) {
   // scroll (nato e morto con il suo ScrollView) e lo copia qui solo se è attiva.
   const headerScrollY = useSharedValue(0);
 
+  const [mockBooting, setMockBooting] = useState(!remote);
   useEffect(() => {
-    const timer = setTimeout(() => setBooting(false), BOOT_DELAY_MS);
+    if (remote) return;
+    const timer = setTimeout(() => setMockBooting(false), BOOT_DELAY_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [remote]);
+  const booting = remote ? tripsStatus === 'idle' || tripsStatus === 'loading' : mockBooting;
+  useScreenReady('MyTrips', !booting);
+
+  // Al ritorno sull'hub (da un viaggio, dal profilo) le card si riallineano al
+  // server: nuovi compagni, ricordi degli altri. Il primo ingresso no, lo fa il login.
+  const focusedOnce = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!focusedOnce.current) {
+        focusedOnce.current = true;
+        return;
+      }
+      if (remote) void refreshTrips();
+    }, [refreshTrips, remote]),
+  );
+
+  const [pulling, setPulling] = useState(false);
+  const pullToRefresh = useCallback(async () => {
+    setPulling(true);
+    await refreshTrips();
+    setPulling(false);
+  }, [refreshTrips]);
+  // Trascinare in giù riallinea le card al server (solo con il backend reale).
+  const onRefresh = useMemo(() => (remote ? () => void pullToRefresh() : undefined), [pullToRefresh, remote]);
 
   const changeTab = useCallback(
     (next: TripStatus) => {
@@ -108,6 +138,10 @@ export function MyTripsScreen({ navigation }: MainTabScreenProps<'MyTrips'>) {
           <TripCardSkeleton hero />
           <TripCardSkeleton />
         </View>
+      ) : remote && tripsStatus === 'error' ? (
+        <View style={{ paddingTop: headerHeight + 16 }} className="px-5">
+          <LoadError onRetry={() => void refreshTrips()} />
+        </View>
       ) : (
         <View className="flex-1">
           {TAB_ORDER.map((status, index) => {
@@ -130,6 +164,8 @@ export function MyTripsScreen({ navigation }: MainTabScreenProps<'MyTrips'>) {
                   headerHeight={headerHeight}
                   headerScrollY={headerScrollY}
                   renderItem={renderItem}
+                  refreshing={pulling}
+                  onRefresh={onRefresh}
                   onCreateTrip={createTrip}
                 />
               </View>
@@ -158,6 +194,8 @@ const TripsPage = memo(function TripsPage({
   headerHeight,
   headerScrollY,
   renderItem,
+  refreshing,
+  onRefresh,
   onCreateTrip,
 }: {
   status: TripStatus;
@@ -168,6 +206,8 @@ const TripsPage = memo(function TripsPage({
   headerHeight: number;
   headerScrollY: SharedValue<number>;
   renderItem: ({ item }: { item: Trip }) => React.ReactElement;
+  refreshing: boolean;
+  onRefresh: (() => void) | undefined;
   onCreateTrip: () => void;
 }) {
   const trips = useTripsByStatus(status);
@@ -222,6 +262,9 @@ const TripsPage = memo(function TripsPage({
         renderItem={renderItem}
         renderScrollComponent={scrollComponent}
         showsVerticalScrollIndicator={false}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+        progressViewOffset={headerHeight}
         contentContainerStyle={contentContainerStyle}
         ItemSeparatorComponent={ItemSeparator}
         ListEmptyComponent={<EmptyTrips tab={status} />}
@@ -266,7 +309,10 @@ function TripsStatusTabs({
   }));
 
   return (
-    <View className="h-[54px] flex-row overflow-hidden rounded-control border border-ink-700 bg-ink-900">
+    <View
+      accessibilityRole="tablist"
+      className="h-[54px] flex-row overflow-hidden rounded-control border border-ink-700 bg-ink-900"
+    >
       <View className="flex-1 flex-row" onLayout={(event) => setRowWidth(event.nativeEvent.layout.width)}>
         {sliding ? (
           // NativeWind avvolge anche gli Animated.View e scarta lo stile statico se è in
@@ -328,6 +374,26 @@ function TripsStatusTabs({
           );
         })}
       </View>
+    </View>
+  );
+}
+
+/** Il primo caricamento non è riuscito (rete, server giù): si può riprovare. */
+function LoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <View className="items-center gap-3 rounded-card border border-dashed border-ink-700 px-5 py-10">
+      <Text className="text-[15px] font-extrabold tracking-tight text-bone">Viaggi non caricati</Text>
+      <Text className="text-center text-[12.5px] font-semibold leading-[18px] text-mist">
+        Controlla la connessione e riprova.
+      </Text>
+      <Pressable
+        onPress={onRetry}
+        accessibilityRole="button"
+        accessibilityLabel="Riprova a caricare i viaggi"
+        className="mt-1 h-[42px] items-center justify-center rounded-[14px] bg-tangerine px-5"
+      >
+        <Text className="text-[13.5px] font-extrabold tracking-tight text-white">Riprova</Text>
+      </Pressable>
     </View>
   );
 }

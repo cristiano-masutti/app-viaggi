@@ -1,47 +1,76 @@
 # Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
 
-# dependencies
+# ── Dipendenze ───────────────────────────────────────────────
 node_modules/
+.pnpm-store/
+.yarn/
 
-# Expo
-.expo/
+# ── Build / output ───────────────────────────────────────────
 dist/
+build/
 web-build/
-expo-env.d.ts
+out/
+*.tsbuildinfo
 
-# Native
+# ── Expo / React Native ──────────────────────────────────────
+.expo/
+expo-env.d.ts
+.metro-health-check*
+# cartelle native generate da `expo prebuild` (anche dentro apps/mobile)
+**/ios/
+**/android/
 .kotlin/
 *.orig.*
+
+# ── Credenziali / firma ──────────────────────────────────────
 *.jks
 *.p8
 *.p12
 *.key
+*.pem
 *.mobileprovision
+google-services.json
+GoogleService-Info.plist
 
-# Metro
-.metro-health-check*
+# ── Env locali ───────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+!apps/backend/.env.test
 
-# debug
+# ── Prisma Client generato da `prisma generate` ──────────────
+apps/backend/src/generated/
+
+# ── Test / coverage ──────────────────────────────────────────
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.vitest/
+
+# ── Log ──────────────────────────────────────────────────────
+*.log
 npm-debug.*
 yarn-debug.*
 yarn-error.*
+pnpm-debug.*
 
-# macOS
+# ── Cache varie ──────────────────────────────────────────────
+.cache/
+.eslintcache
+.turbo/
+.vite/
+
+# ── Editor / OS ──────────────────────────────────────────────
 .DS_Store
-*.pem
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
 
-# local env files
-.env*.local
-apps/backend/.env
-apps/backend/.env.*
-!apps/backend/.env.example
-
-# typescript
-*.tsbuildinfo
-
-# generated native folders
-/ios
-/android
-
-# Export locali di Expo
-/dist
+# ── Tool AI / agent locali ───────────────────────────────────
+.omc/
+graphify-out/
+.claude/settings.local.json

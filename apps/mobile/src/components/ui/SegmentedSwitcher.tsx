@@ -101,6 +101,7 @@ export function SegmentedSwitcher<T extends string>({
 
   return (
     <View
+      accessibilityRole="tablist"
       onLayout={(event) => {
         const measured = event.nativeEvent.layout.width;
         if (externalProgress) measuredWidths.set(externalProgress, measured);
