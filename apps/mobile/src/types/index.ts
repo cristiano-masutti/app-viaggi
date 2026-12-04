@@ -176,6 +176,16 @@ export interface NoteMemory extends MemoryBase {
 
 export type Memory = PhotoMemory | NoteMemory;
 
+/** Una foto o un video scelto (dal rullino o da un'altra app) e non ancora caricato. */
+export interface MemoryAsset {
+  uri: string;
+  aspectRatio: number;
+  /** Estensione con il punto (`.heic`), se il tipo del file è noto. */
+  extension?: string;
+  /** `m:ss` per i video. */
+  durationLabel?: string;
+}
+
 /** Payload della modale "Nuovo Ricordo". */
 export interface NewMemoryDraft {
   dayId: DayId;
@@ -184,8 +194,8 @@ export interface NewMemoryDraft {
   /** Testo della nota oppure didascalia della foto. */
   text: string;
   mood: NoteMood;
-  /** URI scelto dal rullino quando `format === 'media'`. */
-  uri?: string;
+  /** Foto e video scelti quando `format === 'media'`: ognuno diventa un ricordo. */
+  assets?: MemoryAsset[];
 }
 
 /* ── Viaggio completo ────────────────────────────────────────────────── */

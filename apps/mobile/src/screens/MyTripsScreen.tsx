@@ -6,6 +6,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthProvider';
 import { HeroTripCard, StandardTripCard } from '@/components/trips/TripCards';
+import { CopySectionLink } from '@/components/ui/CopySectionLink';
 import { DashedPlaceholder } from '@/components/ui/DashedPlaceholder';
 import { HeaderIconButton, ScreenHeader } from '@/components/ui/ScreenHeader';
 import { TripCardSkeleton } from '@/components/ui/Skeleton';
@@ -28,9 +29,10 @@ const BOOT_DELAY_MS = 550;
  * attivo e la sola icona delle notifiche. Nessun avatar, nessuna scorciatoia al
  * profilo — quello vive solo nella bottom bar.
  */
-export function MyTripsScreen({ navigation }: MainTabScreenProps<'MyTrips'>) {
+export function MyTripsScreen({ navigation, route }: MainTabScreenProps<'MyTrips'>) {
   const profile = useProfile();
-  const [tab, setTab] = useState<TripStatus>('ongoing');
+  const status = route.params?.status;
+  const tab: TripStatus = status === 'upcoming' || status === 'past' ? status : 'ongoing';
   const [headerHeight, setHeaderHeight] = useState(180);
   const { scrollY, scrollComponent } = useHeaderScroll();
   const remote = useAuth().mode === 'remote';
@@ -91,21 +93,24 @@ export function MyTripsScreen({ navigation }: MainTabScreenProps<'MyTrips'>) {
         scrollY={scrollY}
         onHeight={setHeaderHeight}
         right={
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Notifiche"
-            onPress={() => {
-              /* TODO: centro notifiche */
-            }}
-          >
-            <HeaderIconButton>
-              <Bell size={19} color={palette.text} strokeWidth={1.9} />
-              <View className="absolute right-[11px] top-[10px] h-2 w-2 rounded-full border-[1.5px] border-ink-900 bg-tangerine" />
-            </HeaderIconButton>
-          </Pressable>
+          <View className="flex-row gap-2">
+            <CopySectionLink path={`viaggi/${tab}`} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Notifiche"
+              onPress={() => {
+                /* TODO: centro notifiche */
+              }}
+            >
+              <HeaderIconButton>
+                <Bell size={19} color={palette.text} strokeWidth={1.9} />
+                <View className="absolute right-[11px] top-[10px] h-2 w-2 rounded-full border-[1.5px] border-ink-900 bg-tangerine" />
+              </HeaderIconButton>
+            </Pressable>
+          </View>
         }
       >
-        <TripsStatusTabs value={tab} onChange={setTab} />
+        <TripsStatusTabs value={tab} onChange={(next) => navigation.setParams({ status: next })} />
       </ScreenHeader>
 
       {booting ? (

@@ -1,11 +1,13 @@
 import { FlashList } from '@shopify/flash-list';
 import { Plus } from 'lucide-react-native';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { FilterChipRow, type FilterChip } from '@/components/ui/FilterChipRow';
-import { PrimaryButton } from '@/components/ui/Buttons';
+import { GhostButton, PrimaryButton } from '@/components/ui/Buttons';
 import { SegmentedSwitcher } from '@/components/ui/SegmentedSwitcher';
+import { deviceStorageAvailable, downloadPhotos } from '@/lib/photoActions';
+import { useFileUrlResolver } from '@/store/AppStore';
 import { noteMemories, photoMemories } from '@/lib/trip';
 import type { HeaderScroll } from '@/lib/useHeaderScroll';
 import type { CrewMember, Memory, NoteMemory, PhotoMemory, ReactionKey, Trip } from '@/types';
@@ -13,7 +15,7 @@ import type { CrewMember, Memory, NoteMemory, PhotoMemory, ReactionKey, Trip } f
 import { NoteCard } from './NoteCard';
 import { PhotoTile } from './PhotoTile';
 
-type FormatKey = 'photos' | 'diary';
+export type FormatKey = 'photos' | 'diary';
 
 const ALL = 'all';
 const MINE = 'mine';
@@ -27,6 +29,8 @@ interface Props {
   bottomPadding: number;
   /** Componente di scroll che porta con sé l'animated ref dell'header. */
   scrollComponent: HeaderScroll['scrollComponent'];
+  format: FormatKey;
+  onChangeFormat: (format: FormatKey) => void;
   onNewMemory: () => void;
   onOpenPhoto: (memory: PhotoMemory) => void;
   onReact: (memoryId: string, reaction: ReactionKey) => void;
@@ -48,15 +52,20 @@ export function MemoriesTab({
   topPadding,
   bottomPadding,
   scrollComponent,
+  format,
+  onChangeFormat,
   onNewMemory,
   onOpenPhoto,
   onReact,
   onEditNote,
   onDeleteNote,
 }: Props) {
-  const [format, setFormat] = useState<FormatKey>('photos');
   const [dayFilter, setDayFilter] = useState<string>(ALL);
   const [authorFilter, setAuthorFilter] = useState<string>(ALL);
+  const [selection, setSelection] = useState<string[] | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const savingPhotos = useRef(false);
+  const resolveFileUrl = useFileUrlResolver();
 
   const crewById = useMemo(() => {
     const map = new Map<string, CrewMember>();
@@ -113,18 +122,45 @@ export function MemoriesTab({
     [currentUserId, trip.crew],
   );
 
+  const selecting = selection !== null;
+  const selectedPhotos = photoMemories(trip.memories).filter((item) =>
+    item.kind === 'photo' && selection?.includes(item.id) &&
+    (item.visibility !== 'private' || item.authorId === currentUserId),
+  );
+  const saveSelection = async () => {
+    if (savingPhotos.current || !selectedPhotos.length) return;
+    savingPhotos.current = true;
+    setDownloading(true);
+    try {
+      const saved = await downloadPhotos(selectedPhotos, resolveFileUrl);
+      setSelection((current) => current?.filter((id) => !saved.includes(id)) ?? null);
+      if (saved.length === selectedPhotos.length) setSelection(null);
+    } finally {
+      savingPhotos.current = false;
+      setDownloading(false);
+    }
+  };
+
   const renderPhoto = useCallback(
     ({ item }: { item: PhotoMemory }) => (
       <View className="p-[5px]">
         <PhotoTile
           memory={item}
           author={crewById.get(item.authorId)}
-          onPress={() => onOpenPhoto(item)}
-          onQuickReact={(reaction) => onReact(item.id, reaction)}
+          selected={selecting && item.kind === 'photo' ? selection.includes(item.id) : undefined}
+          onPress={() => {
+            if (!selecting) onOpenPhoto(item);
+            else if (item.kind === 'photo' && !savingPhotos.current) {
+              setSelection((ids) => ids?.includes(item.id)
+                ? ids.filter((id) => id !== item.id)
+                : [...(ids ?? []), item.id]);
+            }
+          }}
+          onQuickReact={selecting ? undefined : (reaction) => onReact(item.id, reaction)}
         />
       </View>
     ),
-    [crewById, onOpenPhoto, onReact],
+    [crewById, onOpenPhoto, onReact, selecting, selection],
   );
 
   const renderNote = useCallback(
@@ -155,8 +191,32 @@ export function MemoriesTab({
           { key: 'diary', label: '📖 Diario' },
         ]}
         value={format}
-        onChange={setFormat}
+        onChange={(next) => {
+          if (savingPhotos.current) return;
+          setSelection(null);
+          onChangeFormat(next);
+        }}
       />
+
+      {deviceStorageAvailable && format === 'photos' && (selecting || photos.some((item) => item.kind === 'photo')) ? (
+        <View className="flex-row flex-wrap gap-2">
+          <GhostButton
+            label={selecting ? 'Annulla selezione' : 'Seleziona foto'}
+            className="px-3"
+            disabled={downloading}
+            onPress={() => { if (!savingPhotos.current) setSelection(selecting ? null : []); }}
+          />
+          {selecting ? (
+            <PrimaryButton
+              label={downloading ? 'Download in corso…' : `Scarica (${selectedPhotos.length})`}
+              className="h-12 px-3"
+              glow={false}
+              disabled={downloading || !selectedPhotos.length}
+              onPress={() => { void saveSelection(); }}
+            />
+          ) : null}
+        </View>
+      ) : null}
 
       <View className="gap-2.5">
         <FilterChipRow

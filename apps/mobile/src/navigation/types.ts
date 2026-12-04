@@ -4,7 +4,7 @@ import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 
 /** Le due sole destinazioni della bottom bar. */
 export type MainTabParamList = {
-  MyTrips: undefined;
+  MyTrips: { status?: string } | undefined;
   Profile: undefined;
   // TODO: tab 'Esplora' (catalogo dei prossimi viaggi aperti) — terza voce,
   // da aggiungere qui e in `MainTabs` quando il catalogo sarà disponibile.
@@ -13,7 +13,7 @@ export type MainTabParamList = {
 export type RootStackParamList = {
   Login: undefined;
   Main: NavigatorScreenParams<MainTabParamList> | undefined;
-  TripDetail: { tripId: string };
+  TripDetail: { tripId: string; section?: string };
   CreateTrip: undefined;
   TripCreatedSuccess: { tripId: string };
 };

@@ -79,31 +79,36 @@ export function tripFromDraft(draft: NewTripDraft, me: CrewMember): Trip {
   };
 }
 
-export function memoryFromDraft(draft: NewMemoryDraft, authorId: string): Memory {
-  const base = {
+/** Una nota, oppure un ricordo per ogni foto o video scelto. */
+export function memoriesFromDraft(draft: NewMemoryDraft, authorId: string): Memory[] {
+  const base = () => ({
     id: createId('mem'),
     dayId: draft.dayId,
     authorId,
     time: nowLabel(),
     visibility: draft.visibility,
-  };
+  });
 
-  return draft.format === 'note'
-    ? {
-        ...base,
+  if (draft.format === 'note') {
+    return [
+      {
+        ...base(),
         kind: 'note',
         text: draft.text,
         // Una nota privata è sempre etichettata 🔒, qualunque tag fosse selezionato.
         mood: draft.visibility === 'private' ? '🔒 Personale' : draft.mood,
-      }
-    : {
-        ...base,
-        kind: 'photo',
-        uri: draft.uri ?? '',
-        blurhash: blurhash.ink,
-        caption: draft.text || undefined,
-        aspectRatio: 1,
-        reactions: {},
-        myReaction: null,
-      };
+      },
+    ];
+  }
+
+  return (draft.assets ?? []).map((asset) => ({
+    ...base(),
+    kind: 'photo',
+    uri: asset.uri,
+    blurhash: blurhash.ink,
+    caption: draft.text || undefined,
+    aspectRatio: asset.aspectRatio,
+    reactions: {},
+    myReaction: null,
+  }));
 }

@@ -1,6 +1,6 @@
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, Lock, NotebookPen, Users, X } from 'lucide-react-native';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   KeyboardAvoidingView,
@@ -19,8 +19,9 @@ import { PrimaryButton } from '@/components/ui/Buttons';
 import { FilterChipRow } from '@/components/ui/FilterChipRow';
 import { SmartImage } from '@/components/ui/SmartImage';
 import { haptics } from '@/lib/haptics';
+import { photoExtension } from '@/lib/photoActions';
 import { palette } from '@/theme/palette';
-import type { DayId, MemoryVisibility, NewMemoryDraft, NoteMood, Trip } from '@/types';
+import type { DayId, MemoryAsset, MemoryVisibility, NewMemoryDraft, NoteMood, Trip } from '@/types';
 
 interface Props {
   visible: boolean;
@@ -28,7 +29,10 @@ interface Props {
   /** Giorno preselezionato: quello corrente per un viaggio live, G1 altrimenti. */
   defaultDayId: DayId;
   onClose: () => void;
-  onSave: (draft: NewMemoryDraft) => void;
+  /** Foto già scelte altrove (condivisione da un'altra app): salta il passo "che tipo di ricordo". */
+  initialAssets?: MemoryAsset[];
+  /** Risolve `true` se il ricordo è stato salvato; la modale resta aperta altrimenti. */
+  onSave: (draft: NewMemoryDraft) => Promise<boolean | void>;
 }
 
 const MOODS: NoteMood[] = ['😂 Aneddoto', '📍 Posto', '💭 Pensiero'];
@@ -44,14 +48,16 @@ const CAPTION_MAX = 90;
  * **che cosa** è (foto/video o nota) e **chi può vederlo**. È l'unico punto
  * d'ingresso per aggiungere contenuti a un viaggio.
  */
-export function NewMemoryModal({ visible, trip, defaultDayId, onClose, onSave }: Props) {
+export function NewMemoryModal({ visible, trip, defaultDayId, initialAssets, onClose, onSave }: Props) {
   const insets = useSafeAreaInsets();
   const [dayId, setDayId] = useState<DayId>(defaultDayId);
   const [format, setFormat] = useState<'media' | 'note'>('media');
   const [visibility, setVisibility] = useState<MemoryVisibility>('crew');
   const [mood, setMood] = useState<NoteMood>(MOODS[0]);
   const [text, setText] = useState('');
-  const [uri, setUri] = useState<string | null>(null);
+  const [assets, setAssets] = useState<MemoryAsset[]>([]);
+  const [busy, setBusy] = useState(false);
+  const working = useRef(false);
 
   // Ogni apertura riparte pulita: nessuna bozza fantasma della volta prima.
   useEffect(() => {
@@ -61,8 +67,8 @@ export function NewMemoryModal({ visible, trip, defaultDayId, onClose, onSave }:
     setVisibility('crew');
     setMood(MOODS[0]);
     setText('');
-    setUri(null);
-  }, [defaultDayId, visible]);
+    setAssets(initialAssets ?? []);
+  }, [defaultDayId, initialAssets, visible]);
 
   const dayChips = useMemo(
     () => trip.days.map((day) => ({ key: day.id, label: `${day.label} · ${day.date}` })),
@@ -70,30 +76,65 @@ export function NewMemoryModal({ visible, trip, defaultDayId, onClose, onSave }:
   );
 
   const pickMedia = async () => {
+    if (working.current) return;
     haptics.tap();
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert('Permesso negato', 'Consenti l’accesso alle foto per caricare un ricordo.');
-      return;
+    working.current = true;
+    setBusy(true);
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Permesso negato', 'Consenti l’accesso alle foto per caricare un ricordo.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images', 'videos'],
+        allowsMultipleSelection: true,
+        quality: 0.9,
+      });
+      if (result.canceled) return;
+      const picked = result.assets.map((asset): MemoryAsset => {
+        const seconds = Math.round((asset.duration ?? 0) / 1000);
+        return {
+          uri: asset.uri,
+          aspectRatio: asset.width > 0 && asset.height > 0 ? asset.width / asset.height : 1,
+          extension: photoExtension(asset.mimeType),
+          durationLabel:
+            asset.type === 'video' ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` : undefined,
+        };
+      });
+      setAssets((current) => [...current, ...picked.filter(({ uri }) => !current.some((item) => item.uri === uri))]);
+    } catch {
+      Alert.alert('Galleria non disponibile', 'Non è stato possibile scegliere le foto.');
+    } finally {
+      working.current = false;
+      setBusy(false);
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images', 'videos'],
-      quality: 0.9,
-    });
-    const asset = result.assets?.[0];
-    if (result.canceled || !asset) return;
-    setUri(asset.uri);
   };
 
-  const canSave = format === 'media' ? !!uri : text.trim().length > 2;
+  const canSave = format === 'media' ? assets.length > 0 : text.trim().length > 2;
+  const close = () => {
+    if (!working.current) onClose();
+  };
+  const save = async () => {
+    if (working.current || !canSave) return;
+    working.current = true;
+    setBusy(true);
+    const base = { dayId, visibility, mood, text: text.trim() };
+    try {
+      await onSave(format === 'media' ? { ...base, format, assets } : { ...base, format });
+    } finally {
+      working.current = false;
+      setBusy(false);
+    }
+  };
 
   return (
-    <FullScreenSheet visible={visible} onClose={onClose}>
+    <FullScreenSheet visible={visible} onClose={close}>
       <View className="flex-row items-center gap-3 px-[18px] pb-3" style={{ paddingTop: insets.top + 10 }}>
         <Pressable
           onPress={() => {
             haptics.tap();
-            onClose();
+            close();
           }}
           accessibilityRole="button"
           accessibilityLabel="Chiudi"
@@ -122,7 +163,7 @@ export function NewMemoryModal({ visible, trip, defaultDayId, onClose, onSave }:
           </View>
 
           {/* 2 · Formato */}
-          <View className="gap-2.5">
+          {!initialAssets ? <View className="gap-2.5">
             <StepLabel step={2} text="Che tipo di ricordo?" />
             <View className="flex-row gap-2.5">
               <FormatCard
@@ -156,7 +197,7 @@ export function NewMemoryModal({ visible, trip, defaultDayId, onClose, onSave }:
                 }}
               />
             </View>
-          </View>
+          </View> : null}
 
           {format === 'media' ? (
             <Animated.View entering={FadeIn.duration(180)} className="gap-3">
@@ -168,20 +209,39 @@ export function NewMemoryModal({ visible, trip, defaultDayId, onClose, onSave }:
                 accessibilityLabel="Carica dalla galleria"
                 className="h-[200px] items-center justify-center gap-2.5 overflow-hidden rounded-card border border-dashed border-tangerine/55 bg-tangerine/10"
               >
-                {uri ? (
-                  <SmartImage uri={uri} style={{ position: 'absolute', width: '100%', height: '100%' }} />
-                ) : (
-                  <>
-                    <Camera size={26} color={palette.accent} strokeWidth={1.9} />
-                    <Text className="text-[14.5px] font-extrabold tracking-tight text-tangerine">
-                      Carica dalla galleria
-                    </Text>
-                    <Text className="text-[12px] font-semibold text-bone/60">
-                      {`Verrà associato a ${dayId}`}
-                    </Text>
-                  </>
-                )}
+                <Camera size={26} color={palette.accent} strokeWidth={1.9} />
+                <Text className="text-[14.5px] font-extrabold tracking-tight text-tangerine">
+                  {assets.length ? 'Aggiungi dalla galleria' : 'Seleziona dalla galleria'}
+                </Text>
+                <Text className="text-[12px] font-semibold text-bone/60">
+                  {`${assets.length} selezionati · ${dayId}`}
+                </Text>
               </Pressable>
+
+              {assets.length > 0 ? (
+                <ScrollView horizontal contentContainerClassName="gap-2" showsHorizontalScrollIndicator={false}>
+                  {assets.map((asset, index) => (
+                    <Pressable
+                      key={asset.uri}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Rimuovi elemento ${index + 1} dalla selezione`}
+                      onPress={() => {
+                        if (!working.current) setAssets((current) => current.filter((item) => item.uri !== asset.uri));
+                      }}
+                      className="h-[72px] w-[72px] items-center justify-center overflow-hidden rounded-xl bg-ink-800"
+                    >
+                      {!asset.durationLabel ? (
+                        <SmartImage uri={asset.uri} style={{ position: 'absolute', width: '100%', height: '100%' }} />
+                      ) : (
+                        <Text className="text-[11px] font-bold text-bone">{asset.durationLabel}</Text>
+                      )}
+                      <View className="absolute right-1 top-1 rounded-full bg-black/70 p-1">
+                        <X size={14} color="#FFFFFF" />
+                      </View>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              ) : null}
 
               <View className="rounded-control border border-ink-700 bg-ink-900 px-4 py-3.5">
                 <TextInput
@@ -226,19 +286,20 @@ export function NewMemoryModal({ visible, trip, defaultDayId, onClose, onSave }:
           )}
 
           <PrimaryButton
-            label={format === 'note' ? 'Salva nel Diario 📝' : 'Salva il ricordo 🚀'}
-            haptic="confirm"
-            disabled={!canSave}
-            onPress={() =>
-              onSave({
-                dayId,
-                format,
-                visibility,
-                mood,
-                text: text.trim(),
-                uri: uri ?? undefined,
-              })
+            label={
+              busy
+                ? 'Attendi…'
+                : format === 'note'
+                  ? 'Salva nel Diario 📝'
+                  : assets.length > 1
+                    ? `Salva ${assets.length} ricordi 🚀`
+                    : 'Salva il ricordo 🚀'
             }
+            haptic="confirm"
+            disabled={busy || !canSave}
+            onPress={() => {
+              void save();
+            }}
           />
         </ScrollView>
       </KeyboardAvoidingView>

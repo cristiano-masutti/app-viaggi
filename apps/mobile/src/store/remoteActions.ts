@@ -4,7 +4,7 @@ import type { LocalPrefsStore } from '@/data/localPrefs';
 import type { RemoteData } from '@/data/remote';
 import type { DocumentRef, Trip, UserProfile } from '@/types';
 
-import { memoryFromDraft } from './drafts';
+import { memoriesFromDraft } from './drafts';
 import { type Action, type AppActions, type AppState, remoteInitialState } from './state';
 
 /**
@@ -205,19 +205,40 @@ export function createRemoteActions({
       }
     },
 
-    addMemory: (tripId, draft) => {
-      const memory = memoryFromDraft(draft, getState().profile.id);
-      dispatch({ type: 'addMemory', tripId, memory });
-      return sync(tripId, 'Il ricordo non è stato pubblicato.', () =>
-        memory.kind === 'note'
-          ? data.createNote(tripId, { dayId: draft.dayId, visibility: draft.visibility, text: draft.text, mood: memory.mood })
-          : data.uploadMemory(tripId, {
+    addMemory: async (tripId, draft) => {
+      const memories = memoriesFromDraft(draft, getState().profile.id);
+      [...memories].reverse().forEach((memory) => dispatch({ type: 'addMemory', tripId, memory }));
+      let saved = 0;
+      await sync(tripId, 'Il ricordo non è stato pubblicato.', async () => {
+        const assets = draft.assets ?? [];
+        if (draft.format === 'note') {
+          await data.createNote(tripId, {
+            dayId: draft.dayId,
+            visibility: draft.visibility,
+            text: draft.text,
+            mood: memories[0].kind === 'note' ? memories[0].mood : draft.mood,
+          });
+          saved = 1;
+          return;
+        }
+        let lastError: unknown;
+        for (const asset of assets) {
+          try {
+            await data.uploadMemory(tripId, {
               dayId: draft.dayId,
               visibility: draft.visibility,
               caption: draft.text,
-              uri: draft.uri ?? '',
-            }),
-      );
+              uri: asset.uri,
+            });
+            saved += 1;
+          } catch (error) {
+            lastError = error;
+          }
+        }
+        if (saved === 0) throw lastError;
+        if (saved < assets.length) notify(`Pubblicati ${saved} ricordi su ${assets.length}: riprova con gli altri.`);
+      });
+      return saved > 0;
     },
 
     updateNote: (tripId, memoryId, text) => {
