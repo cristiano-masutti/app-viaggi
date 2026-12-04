@@ -74,3 +74,6 @@ Thumbs.db
 .omc/
 graphify-out/
 .claude/settings.local.json
+
+# ── npm run demo: i log dei servizi ──────────────────────────
+.demo/
